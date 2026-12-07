@@ -4,6 +4,17 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 
 ---
 
+## What's New in v2.0.0
+
+Companion release for XScript Compiler v1.0:
+
+- **Namespace-qualified object method calls** — `$obj->namespace::method(args)` is now fully supported; completions and signature help work correctly for namespaced methods on objects (e.g. `$flying.ware->player::setLFLTarget(TRUE, 200000)`)
+- **Binary `.dat` parser fix** — macro strings were being read as UTF-16LE when they are written as narrow latin-1; fixed for all macro names, argument names, and routine text so the parser no longer crashes on `.dat` files that include macro definitions
+- **Script definition completions** — `scriptCheck` arguments now surface registered script names from the SCRIPTS section of the `.dat`, populated by `--scan_scripts` during `--builddata`
+- **Extension version aligned to compiler** — versioned as 2.0.0 to match the XScript Compiler 1.0 release
+
+---
+
 ## What's New in v1.5.0
 
 Compiler v0.9 language features are now fully supported in the editor:
@@ -59,7 +70,7 @@ Compiler v0.8 language features are now fully supported in the editor:
 
 ### From VSIX (manual install)
 
-1. Download or build `xscript-x3fl-1.5.0.vsix`
+1. Download or build `xscript-x3fl-2.0.0.vsix`
 2. In VS Code: `Extensions` → `…` → `Install from VSIX…`
 3. Select the `.vsix` file
 
@@ -260,7 +271,7 @@ npm run compile
 npx vsce package
 
 # Install into VS Code
-code --install-extension xscript-x3fl-1.5.0.vsix
+code --install-extension xscript-x3fl-2.0.0.vsix
 ```
 
 ---

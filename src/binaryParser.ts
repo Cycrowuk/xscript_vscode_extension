@@ -240,10 +240,11 @@ function parseOneObjCmdList(r: BufReader): RawCommandList {
 }
 
 // GFUNC / OFUNC — FunctionFileData = 28 bytes
+// FunctionFileData = 28 bytes (MSVC x64 default packing):
 // id(u32=4) idSize(u16=2) descSize(u16=2) argCount(u16=2)
 // flags(u8=1) PAD(1) refObj(u16=2) orderCount(u16=2) exampleSize(u16=2)
 // returnArg(u16=2) returnType(u16=2) returnCount(u16=2)
-// undefinedArgs(u8=1) PAD(3)
+// undefinedArgs(u8=1) PAD(1) commandTextSize(u16=2)
 function parseOneFunction(r: BufReader): RawFunction {
     const id            = r.readU32();
     const idSize        = r.readU16();
@@ -252,25 +253,28 @@ function parseOneFunction(r: BufReader): RawFunction {
     const flags         = r.readU8();
     const allowNull     = (flags & 1) !== 0;
     const allowNullObject = (flags & 2) !== 0;
-    r.skip(1);          // ← alignment padding after uchar before ushort
-    const refObjCount   = r.readU16();
-    const orderCount    = r.readU16();
-    const exampleSize   = r.readU16();
-    const returnArg     = r.readU16();
-    const returnType    = r.readU16();
-    const returnCount   = r.readU16();
-    const undefinedArgs = r.readU8();
-    r.skip(3);          // ← trailing padding (struct aligned to u32 = 4 bytes)
+    r.skip(1);               // ← alignment padding after uchar before ushort
+    const refObjCount        = r.readU16();
+    const orderCount         = r.readU16();
+    const exampleSize        = r.readU16();
+    const returnArg          = r.readU16();
+    const returnType         = r.readU16();
+    const returnCount        = r.readU16();
+    const undefinedArgs      = r.readU8();
+    r.skip(1);               // ← alignment padding after uchar before ushort
+    const commandTextSize    = r.readU16();  // ← was wrongly skipped as padding
 
     const name    = r.readStr(idSize);
     const desc    = r.readStr(descSize);
     const example = r.readStr(exampleSize);
 
     // order items: each prefixed by u16 size
+    // WriteWideString always writes a NUL, even for empty strings, so always call readStr.
     const orderItems: string[] = [];
     for (let i = 0; i < orderCount; i++) {
         const sz = r.readU16();
-        if (sz > 0) { orderItems.push(r.readStr(sz)); }
+        const item = r.readStr(sz);  // readStr(0) consumes the NUL byte WriteWideString always writes
+        if (item.length > 0) { orderItems.push(item); }
     }
 
     // refObjType — u32 each
@@ -293,6 +297,9 @@ function parseOneFunction(r: BufReader): RawFunction {
         const constGroup = groupSize > 0 ? r.readStr(groupSize) : '';
         fnArgs.push({ pardefId, desc: argDesc, constGroup, scriptCheck: (flags & 1) !== 0 });
     }
+
+    // commandText — written via WriteWideString (1 byte/char + NUL) only when non-empty
+    if (commandTextSize > 0) { r.readStr(commandTextSize); }
 
     return {
         id, name, desc, example, allowNull, undefinedArgs, returnArg,
@@ -494,8 +501,10 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                     // + argNames[argCount]: argNameSize(u16) + argName
                     // + routine[routineCount]: rtype(u8) + textSize(u16) + funcArgCount(u16)
                     //     + text(textSize) + funcArgs[funcArgCount]: funcId(u32) + argPos(i16)
+                    // MACRO strings are written via WriteWideString (1 byte/char + NUL),
+                    // NOT as UTF-16LE wchar_t pairs — use readStr, not readWStr.
                     const nameSize = r.readU16();
-                    const name     = r.readWStr(nameSize);
+                    const name     = r.readStr(nameSize);
                     const argCount     = r.readU16();
                     const routineCount = r.readU16();
                     const hasBlock     = r.readU8() !== 0;
@@ -503,7 +512,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                     const argNames: string[] = [];
                     for (let ai = 0; ai < argCount; ai++) {
                         const argNameSize = r.readU16();
-                        argNames.push(r.readWStr(argNameSize));
+                        argNames.push(r.readStr(argNameSize));
                     }
 
                     // Skip over routine lines to keep the stream aligned —
@@ -512,7 +521,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                         r.readU8();  // rtype
                         const textSize = r.readU16();
                         const funcArgCount = r.readU16();
-                        if (textSize > 0) { r.readWStr(textSize); }
+                        if (textSize > 0) { r.readStr(textSize); }
                         for (let fi = 0; fi < funcArgCount; fi++) {
                             r.readU32(); // funcId
                             r.readU16(); // argPos (i16, but same byte width)

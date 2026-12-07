@@ -1,5 +1,7 @@
 # XScript Extension for VS Code — Setup Guide
 
+Version 2.0.0 — companion to XScript Compiler v1.0
+
 IntelliSense, syntax highlighting and compiler integration for X3 Farnham's Legacy scripting.
 
 ---
@@ -9,7 +11,7 @@ IntelliSense, syntax highlighting and compiler integration for X3 Farnham's Lega
 1. Open **Visual Studio Code**
 2. Press `Ctrl+Shift+X` to open the Extensions panel
 3. Click the `…` menu (top-right of the panel) and choose **Install from VSIX…**
-4. Select the `xscript-x3fl-1.1.0.vsix` file
+4. Select the `xscript-x3fl-2.0.0.vsix` file
 5. Reload VS Code when prompted
 
 ---
@@ -81,6 +83,15 @@ Set to `true` to automatically compile every time you save a `.xs` file.
 
 Default: `false`
 
+#### `xscript.compiler.defines`
+Array of symbols to pre-define at compile time — equivalent to passing `--define:NAME` on the command line.
+
+```json
+"xscript.compiler.defines": ["DEBUG", "PLATFORM_PC"]
+```
+
+You can also add symbols interactively: Command Palette (`Ctrl+Shift+P`) → **XScript: Add Compile-time Define**.
+
 ---
 
 ## Using the extension
@@ -142,5 +153,6 @@ All settings are under **File → Preferences → Settings** (search `xscript`).
 | `xscript.compiler.dataFile` | *(blank)* | Path to the compiler data file (`--load_data`) |
 | `xscript.compiler.outputDir` | *(blank)* | Output folder for compiled `.xml` files |
 | `xscript.compiler.compileOnSave` | `false` | Compile automatically on save |
+| `xscript.compiler.defines` | `[]` | Symbols to pre-define at compile time (e.g. `["DEBUG"]`) |
 
 All path settings can be left blank — the extension will search for files in standard locations automatically.
