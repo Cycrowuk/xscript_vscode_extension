@@ -5,8 +5,8 @@
  *
  * Key struct sizes verified against MSVC x64 default packing:
  *   DataTypeFileData        = 12 bytes  (1 pad after isObject)
- *   FunctionFileData        = 28 bytes  (1 pad after flags, 3 pad at end)
- *   FunctionArgFileData     = 10 bytes  (u32 + 3×u16, flags added)
+ *   FunctionFileData        = 28 bytes  (1 pad after flags, 1 pad + commandTextSize u16 at end)
+ *   FunctionArgFileData     = 12 bytes  (u32 + 3×u16 = 10, MSVC pads to 12 for u32 alignment)
  *   CommandFileData         = 12 bytes  (2 pad at end)
  *   ObjectCommandFileData   = 12 bytes
  *   WareTypeFileData        = 12 bytes  (2 pad at end)
@@ -240,7 +240,6 @@ function parseOneObjCmdList(r: BufReader): RawCommandList {
 }
 
 // GFUNC / OFUNC — FunctionFileData = 28 bytes
-// FunctionFileData = 28 bytes (MSVC x64 default packing):
 // id(u32=4) idSize(u16=2) descSize(u16=2) argCount(u16=2)
 // flags(u8=1) PAD(1) refObj(u16=2) orderCount(u16=2) exampleSize(u16=2)
 // returnArg(u16=2) returnType(u16=2) returnCount(u16=2)
@@ -262,19 +261,17 @@ function parseOneFunction(r: BufReader): RawFunction {
     const returnCount        = r.readU16();
     const undefinedArgs      = r.readU8();
     r.skip(1);               // ← alignment padding after uchar before ushort
-    const commandTextSize    = r.readU16();  // ← was wrongly skipped as padding
+    const commandTextSize    = r.readU16();  // ← commandText string length (0 = not written)
 
     const name    = r.readStr(idSize);
     const desc    = r.readStr(descSize);
     const example = r.readStr(exampleSize);
 
-    // order items: each prefixed by u16 size
-    // WriteWideString always writes a NUL, even for empty strings, so always call readStr.
+    // order items: each prefixed by u16 size; WriteWideString always writes str + NUL
     const orderItems: string[] = [];
     for (let i = 0; i < orderCount; i++) {
         const sz = r.readU16();
-        const item = r.readStr(sz);  // readStr(0) consumes the NUL byte WriteWideString always writes
-        if (item.length > 0) { orderItems.push(item); }
+        orderItems.push(r.readStr(sz));
     }
 
     // refObjType — u32 each
@@ -286,20 +283,23 @@ function parseOneFunction(r: BufReader): RawFunction {
     const returnValueTypeIds: number[] = [];
     for (let i = 0; i < returnCount; i++) { returnValueTypeIds.push(r.readU32()); }
 
-    // FunctionArgFileData = 10 bytes (u32 + 3×u16, no padding)
+    // FunctionArgFileData = 12 bytes (u32 + 3×u16 = 10, padded by MSVC to 12 for u32 alignment)
     const fnArgs: RawArgument[] = [];
     for (let i = 0; i < argCount; i++) {
         const pardefId  = r.readU32();
         const aDescSize = r.readU16();
         const groupSize = r.readU16();
         const flags     = r.readU16();  // bit 0 = scriptCheck
+        r.skip(2);                       // ← MSVC trailing pad (struct size rounded to 4-byte alignment)
         const argDesc   = r.readStr(aDescSize);
         const constGroup = groupSize > 0 ? r.readStr(groupSize) : '';
         fnArgs.push({ pardefId, desc: argDesc, constGroup, scriptCheck: (flags & 1) !== 0 });
     }
 
-    // commandText — written via WriteWideString (1 byte/char + NUL) only when non-empty
-    if (commandTextSize > 0) { r.readStr(commandTextSize); }
+    // commandText: written only when non-empty (commandTextSize > 0)
+    if (commandTextSize > 0) {
+        r.readStr(commandTextSize);  // consume commandText string (not exposed to callers)
+    }
 
     return {
         id, name, desc, example, allowNull, undefinedArgs, returnArg,
