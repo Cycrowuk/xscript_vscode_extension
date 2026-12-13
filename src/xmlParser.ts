@@ -299,6 +299,15 @@ export function parseXml(xmlPath: string): XDatabase {
         constants.push({ code: cm[1], description: cm[2], type: cm[3] });
     }
 
+    // ── Parse races (<Race id="1" code="Argon" name="Argon" .../>) ─────────────
+    const races: XConstant[] = [];
+    const raceRe = /<Race\s[^>]*?code="([^"]+)"[^>]*?name="([^"]*)"/g;
+    let rm: RegExpExecArray | null;
+    while ((rm = raceRe.exec(xml)) !== null) {
+        races.push({ code: rm[1], description: rm[2], type: 'Race' });
+        constants.push({ code: rm[1], description: rm[2], type: 'Race' });
+    }
+
     // ── Parse constant namespaces (ConstantGroup with namespace="true") ────────
     const constantNamespaces = new Map<string, XConstant[]>();
     const cgNsRe = /<ConstantGroup\s+code="([^"]+)"[^>]*namespace="true"[^>]*>([\s\S]*?)<\/ConstantGroup>/g;
@@ -377,6 +386,12 @@ export function parseXml(xmlPath: string): XDatabase {
             namespaceFunctions.get(fn.namespace)!.push(nsFn);
         }
     }
+    // Built-in "race" namespace (race::Argon) — mirrors the compiler. A
+    // data-defined "race" namespace wins.
+    if (!constantNamespaces.has('race') && races.length > 0) {
+        constantNamespaces.set('race', races);
+    }
+
     const namespaces = Array.from(namespaceFunctions.keys()).sort();
 
     // Merge all namespace names (function namespaces + constant namespaces)

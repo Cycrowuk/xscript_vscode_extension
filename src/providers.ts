@@ -303,8 +303,9 @@ export class XScriptCompletionProvider implements vscode.CompletionItemProvider 
             }
         }
 
-        // Constant members (e.g. RaceFlag::NPC)
-        const consts = this.db.constantNamespaces.get(ns);
+        // Constant members (e.g. RaceFlag::NPC, race::Argon)
+        const consts = this.db.constantNamespaces.get(ns)
+            ?? (ns.toLowerCase() === 'race' ? this.db.constantNamespaces.get('race') : undefined);
         if (consts) {
             for (const c of consts) {
                 if (seen.has(c.code)) { continue; }
@@ -635,7 +636,8 @@ export class XScriptHoverProvider implements vscode.HoverProvider {
                 }
             }
             // Constant namespace
-            const nsConsts = this.db.constantNamespaces.get(nsName);
+            const nsConsts = this.db.constantNamespaces.get(nsName)
+                ?? (nsName.toLowerCase() === 'race' ? this.db.constantNamespaces.get('race') : undefined);
             if (nsConsts) {
                 const c = nsConsts.find(x => x.code === memberName);
                 if (c) {

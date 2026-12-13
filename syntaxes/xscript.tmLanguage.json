@@ -157,6 +157,15 @@
           "match": "\\b(this|PLAYERSHIP|ThisHomebase|ThisEnvironment|ThisSector|ThisOwner|DOCKEDAT|NULL|TRUE|FALSE|PLAYERSHIP|HOMEBASE|HOMEPLANET|SUPERSECTOR)\\b"
         },
         {
+          "comment": "Race namespace \u2014 race::Argon (namespace is case-insensitive)",
+          "match": "(?i)\\b(race)(::)([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "entity.name.namespace.xscript" },
+            "2": { "name": "punctuation.separator.namespace.xscript" },
+            "3": { "name": "variable.other.constant.xscript" }
+          }
+        },
+        {
           "comment": "Enum namespaces \u2014 RACE.Argon, ShipType.M3, etc.",
           "name": "variable.other.constant.xscript",
           "match": "\\b(RACE|Race|ShipType|StationType|WareClass|ObjClass|Role|Carrier|Fleet|Wing|Sector|Command|AgentCmd|Relation|Flag)\\.[A-Za-z][A-Za-z0-9_.]*"

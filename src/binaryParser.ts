@@ -715,6 +715,16 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
         }
     }
 
+    // Built-in "race" namespace (race::Argon) — mirrors the compiler, which resolves
+    // race::<code> to the race constant. A data-defined "race" namespace wins.
+    if (!constantNamespaces.has('race') && rawRaces.length > 0) {
+        constantNamespaces.set('race', rawRaces.map(r => ({
+            code: r.code,
+            description: r.name,
+            type: 'Race',
+        })));
+    }
+
     const namespaces = Array.from(new Set([
         ...namespaceFunctions.keys(),
         ...constantNamespaces.keys(),

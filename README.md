@@ -39,7 +39,7 @@ Compiler v0.8 language features are now fully supported in the editor:
 
 ## What's New in v1.3.0
 
-- **Namespace support** — `Utils::random(...)` style calls: autocomplete, hover, and signature help for namespaced functions and constants (e.g. `RaceFlag::NPC`)
+- **Namespace support** — `Utils::random(...)` style calls: autocomplete, hover, and signature help for namespaced functions and constants (e.g. `RaceFlag::NPC`, `race::Argon`)
 - **Function macros** — `foreach($value, $array) { ... }` and other compiler macros now get autocomplete snippets, hover docs, and signature help
 - **`#datatype` directive highlighting** — `#datatype $var DATATYPE_SHIP|DATATYPE_STATION` now highlighted correctly
 - **Multi-line `#define`** — `#define` directives using trailing `\` continuation are now highlighted across all lines
