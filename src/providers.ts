@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { XDatabase, XFunction, XProperty } from './xmlParser';
+import { parseUserFunctions, findEnclosingFunction, formatParam } from './userFunctions';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -491,6 +492,34 @@ export class XScriptSignatureHelpProvider implements vscode.SignatureHelpProvide
 
         const lookupName = nameMatch[nameMatch.length - 1];
 
+        // Function defined in this document? Show its parameters with their descriptions.
+        if (nameMatch.length === 2 && !/->\s*$/.test(beforeParen)) {
+            const userFn = parseUserFunctions(document.getText()).find(f => f.name === lookupName);
+            if (userFn) {
+                const argsText = prefix.slice(parenPos + 1);
+                let activeParam = 0;
+                let d = 0;
+                for (const ch of argsText) {
+                    if (ch === '(' || ch === '[')      { d++; }
+                    else if (ch === ')' || ch === ']') { d--; }
+                    else if (ch === ',' && d === 0)    { activeParam++; }
+                }
+                const help = new vscode.SignatureHelp();
+                help.activeParameter = activeParam;
+                help.activeSignature = 0;
+                const sig = new vscode.SignatureInformation(
+                    `${userFn.name}(${userFn.params.map(formatParam).join(', ')})`,
+                    new vscode.MarkdownString(userFn.name === 'main' ? 'Script entry point' : 'Function defined in this script')
+                );
+                sig.parameters = userFn.params.map(p => new vscode.ParameterInformation(
+                    formatParam(p),
+                    p.description ? new vscode.MarkdownString(p.description) : undefined
+                ));
+                help.signatures.push(sig);
+                return help;
+            }
+        }
+
         // Function macro? (e.g. foreach)
         const macro = this.db.macros.find(m => m.name === lookupName);
         if (macro) {
@@ -617,6 +646,38 @@ export class XScriptHoverProvider implements vscode.HoverProvider {
 
         const word       = document.getText(range);
         const lookupWord = word.startsWith('$') ? word.slice(1) : word;
+
+        // Parameter of the function we are in?  ($var in the header or body)
+        // Function defined in this document?  (name hover)
+        {
+            const userFns = parseUserFunctions(document.getText());
+            if (word.startsWith('$')) {
+                const fn = findEnclosingFunction(userFns, position.line);
+                const param = fn?.params.find(p => p.name === word);
+                if (fn && param) {
+                    const md = new vscode.MarkdownString();
+                    md.appendCodeblock(formatParam(param), 'xscript');
+                    md.appendMarkdown(`_Parameter of \`${fn.name}\`_`);
+                    if (param.description) { md.appendMarkdown(`\n\n${param.description}`); }
+                    return new vscode.Hover(md, range);
+                }
+            } else {
+                const fn = userFns.find(f => f.name === word);
+                if (fn) {
+                    const md = new vscode.MarkdownString();
+                    const ret = fn.returnTypes.length ? fn.returnTypes.join('|') + ' ' : '';
+                    md.appendCodeblock(`function ${ret}${fn.name}(${fn.params.map(formatParam).join(', ')})`, 'xscript');
+                    const described = fn.params.filter(p => p.description);
+                    if (described.length > 0) {
+                        md.appendMarkdown('**Parameters:**');
+                        for (const p of described) {
+                            md.appendMarkdown(`\n- \`${p.name}\` — ${p.description}`);
+                        }
+                    }
+                    return new vscode.Hover(md, range);
+                }
+            }
+        }
 
         // Namespace::member hover — check function namespaces then constant namespaces
         const nsParts = /^([A-Za-z_][A-Za-z0-9_]*)::([A-Za-z_][A-Za-z0-9_]*)$/.exec(lookupWord);

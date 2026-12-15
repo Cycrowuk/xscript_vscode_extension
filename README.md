@@ -4,6 +4,13 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 
 ---
 
+## What's New in v2.1.0
+
+- **`race::` namespace** — `race::Argon` and the other race constants are recognised in both the `.dat` and XML data loaders (mirroring the compiler), and highlighted in the editor; a data-defined `race` namespace still takes priority
+- Packaged as `xscript-x3fl-2.1.0.vsix`
+
+---
+
 ## What's New in v2.0.0
 
 Companion release for XScript Compiler v1.0:
@@ -39,7 +46,11 @@ Compiler v0.8 language features are now fully supported in the editor:
 
 ## What's New in v1.3.0
 
-- **Namespace support** — `Utils::random(...)` style calls: autocomplete, hover, and signature help for namespaced functions and constants (e.g. `RaceFlag::NPC`, `race::Argon`)
+- **Namespace support** — `Utils::random(...)` style calls: autocomplete, hover, and signature help for namespaced functions and constants (e.g. `RaceFlag::NPC`, `race::Argon`, `TC::Small`, `Role::Fighter`)
+
+Parameter descriptions: `function main(Integer $id "The id")` shows on hover and in signature help.
+
+Custom entries set their namespace in the data file: `namespace="..."` on the `<CustomEntry>` and an optional `namespaceAlias="..."` on each `<Entry>`. An entry is then reachable as its code, `ns::code`, or `ns::alias`, e.g. `<CustomEntry name="TC" namespace="Class"><Entry code="TC.Small" namespaceAlias="S"/>` gives `Class::S`.
 - **Function macros** — `foreach($value, $array) { ... }` and other compiler macros now get autocomplete snippets, hover docs, and signature help
 - **`#datatype` directive highlighting** — `#datatype $var DATATYPE_SHIP|DATATYPE_STATION` now highlighted correctly
 - **Multi-line `#define`** — `#define` directives using trailing `\` continuation are now highlighted across all lines
@@ -70,7 +81,7 @@ Compiler v0.8 language features are now fully supported in the editor:
 
 ### From VSIX (manual install)
 
-1. Download or build `xscript-x3fl-2.0.0.vsix`
+1. Download or build `xscript-x3fl-2.1.0.vsix`
 2. In VS Code: `Extensions` → `…` → `Install from VSIX…`
 3. Select the `.vsix` file
 
@@ -271,7 +282,7 @@ npm run compile
 npx vsce package
 
 # Install into VS Code
-code --install-extension xscript-x3fl-2.0.0.vsix
+code --install-extension xscript-x3fl-2.1.0.vsix
 ```
 
 ---
@@ -295,3 +306,9 @@ xscript-x3fl/
 ├── tsconfig.json
 └── README.md
 ```
+
+---
+
+## Licence
+
+MIT — free for anyone to use, modify and redistribute. See `LICENSE`.

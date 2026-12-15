@@ -54,6 +54,7 @@ export interface XMacro {
 
 export interface XScriptArgDef {
     pardefId: number;
+    altPardefIds?: number[]; // extra accepted types from "Integer|String $x" (pardefId is the first)
     name:     string;  // variable name (from .xs) or empty
     desc:     string;  // description (from .xml SetArgument)
 }
@@ -179,6 +180,44 @@ function allMatches(pattern: RegExp, text: string): RegExpExecArray[] {
     return results;
 }
 
+/**
+ * Register a custom entry under its namespace, mirroring the compiler
+ * (CScriptData::resolveCustomNamespace). The namespace is the group's `namespace`
+ * attribute (else the code's "prefix." part, else the group name). The entry is listed as
+ * its namespaceAlias when set, else as the code without its "prefix.". With a group
+ * namespace the full code is accepted as well (ns::code).
+ * Merges into an existing namespace of the same name (e.g. CmdMenu) without duplicating members.
+ */
+export interface CustomNsOptions { groupNs?: string; alias?: string; }
+
+export function addCustomNamespaceEntry(
+    namespaces: Map<string, XConstant[]>,
+    groupName: string,
+    code: string,
+    description: string,
+    opts: CustomNsOptions = {},
+): void {
+    let derivedNs = groupName;
+    let derivedMember = code;
+    const dot = code.indexOf('.');
+    if (dot > 0 && dot + 1 < code.length) {
+        derivedNs = code.substring(0, dot);
+        derivedMember = code.substring(dot + 1);
+    }
+    const nsName = opts.groupNs || derivedNs;
+    const member = opts.alias || derivedMember;
+    if (!nsName || !member) { return; }
+
+    let list = namespaces.get(nsName);
+    if (!list) {
+        list = [];
+        namespaces.set(nsName, list);
+    }
+    if (!list.some(c => c.code === member)) {
+        list.push({ code: member, description, type: groupName });
+    }
+}
+
 export function parseXml(xmlPath: string): XDatabase {
     const xml = fs.readFileSync(xmlPath, 'utf-8');
 
@@ -299,6 +338,31 @@ export function parseXml(xmlPath: string): XDatabase {
         constants.push({ code: cm[1], description: cm[2], type: cm[3] });
     }
 
+    // ── Custom entries: <CustomEntry name="TC"> <Entry code="TC.Small" .../> ───
+    const customNs: Array<{ group: string; code: string; desc: string; opts: CustomNsOptions }> = [];
+    const xmlAttr = (tag: string, name: string): string | undefined => {
+        const m = new RegExp('(?:^|\\s)' + name + '="([^"]*)"').exec(tag);
+        return m ? m[1] : undefined;
+    };
+    const customRe = /<CustomEntry\s([^>]*)>([\s\S]*?)<\/CustomEntry>/g;
+    let cem: RegExpExecArray | null;
+    while ((cem = customRe.exec(xml)) !== null) {
+        const group = xmlAttr(cem[1], 'name');
+        if (!group) { continue; }
+        const groupNs = xmlAttr(cem[1], 'namespace');
+        const entryRe = /<Entry\s([^>]*?)\/?>/g;
+        let em: RegExpExecArray | null;
+        while ((em = entryRe.exec(cem[2])) !== null) {
+            const code = xmlAttr(em[1], 'code');
+            if (!code) { continue; }
+            customNs.push({
+                group, code,
+                desc: xmlAttr(em[1], 'description') ?? '',
+                opts: { groupNs, alias: xmlAttr(em[1], 'namespaceAlias') },
+            });
+        }
+    }
+
     // ── Parse races (<Race id="1" code="Argon" name="Argon" .../>) ─────────────
     const races: XConstant[] = [];
     const raceRe = /<Race\s[^>]*?code="([^"]+)"[^>]*?name="([^"]*)"/g;
@@ -316,7 +380,7 @@ export function parseXml(xmlPath: string): XDatabase {
         const nsName  = cgm[1];
         const nsBody  = cgm[2];
         const members: XConstant[] = [];
-        const memRe = /<Constant[^>]+code="([^"]+)"[^>]+description="([^"]*)"[^>]*>/g;
+        const memRe = /<Constant\s(?:[^>]*?\s)?code="([^"]+)"[^>]*?description="([^"]*)"[^>]*>/g;
         let mm: RegExpExecArray | null;
         while ((mm = memRe.exec(nsBody)) !== null) {
             members.push({ code: mm[1], description: mm[2], type: nsName });
@@ -386,6 +450,11 @@ export function parseXml(xmlPath: string): XDatabase {
             namespaceFunctions.get(fn.namespace)!.push(nsFn);
         }
     }
+    // Custom-entry namespaces (TC::Small, Role::Fighter, FlRet::FLRET_LANDED, ...)
+    for (const c of customNs) {
+        addCustomNamespaceEntry(constantNamespaces, c.group, c.code, c.desc, c.opts);
+    }
+
     // Built-in "race" namespace (race::Argon) — mirrors the compiler. A
     // data-defined "race" namespace wins.
     if (!constantNamespaces.has('race') && races.length > 0) {

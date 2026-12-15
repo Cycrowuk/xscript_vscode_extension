@@ -1,6 +1,6 @@
 # XScript Extension for VS Code — Setup Guide
 
-Version 2.0.0 — companion to XScript Compiler v1.0
+Version 2.1.0 — companion to XScript Compiler v1.0
 
 IntelliSense, syntax highlighting and compiler integration for X3 Farnham's Legacy scripting.
 
@@ -11,7 +11,7 @@ IntelliSense, syntax highlighting and compiler integration for X3 Farnham's Lega
 1. Open **Visual Studio Code**
 2. Press `Ctrl+Shift+X` to open the Extensions panel
 3. Click the `…` menu (top-right of the panel) and choose **Install from VSIX…**
-4. Select the `xscript-x3fl-2.0.0.vsix` file
+4. Select the `xscript-x3fl-2.1.0.vsix` file
 5. Reload VS Code when prompted
 
 ---

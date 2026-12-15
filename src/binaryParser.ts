@@ -19,7 +19,7 @@ import * as path from 'path';
 import {
     XDatabase, XFunction, XProperty, XConstant,
     XScriptDef, XScriptArgDef,
-    retTs, pardefToTs, makeParamName,
+    retTs, pardefToTs, makeParamName, addCustomNamespaceEntry,
 } from './xmlParser';
 
 // ── Low-level buffer reader ───────────────────────────────────────────────────
@@ -97,8 +97,8 @@ interface RawFunction  {
     orderItems: string[]; refObjTypeIds: number[];
     returnValueTypeIds: number[]; fnArgs: RawArgument[];
 }
-interface RawCustomEntry { code: string; desc: string; strID: string; intID: number; }
-interface RawCustomData  { datatypeId: number; name: string; desc: string; isStringData: boolean; entries: RawCustomEntry[]; }
+interface RawCustomEntry { code: string; desc: string; strID: string; intID: number; nsAlias: string; }
+interface RawCustomData  { datatypeId: number; name: string; desc: string; isStringData: boolean; ns: string; entries: RawCustomEntry[]; }
 interface RawProperty    { name: string; desc: string; getterId: number; setterId: number; }
 
 // ── Section parsers (match loadData() exactly) ────────────────────────────────
@@ -345,7 +345,7 @@ function parseOneProperty(r: BufReader): RawProperty {
 
 // CUSTOM — CustomFileData = 16 bytes
 // entries(u16=2) PAD(2) datatype(u32=4) nameSize(u16=2) descSize(u16=2) isString(u16=2) PAD(2)
-function parseOneCustom(r: BufReader): RawCustomData {
+function parseOneCustom(r: BufReader, version: number): RawCustomData {
     const entries    = r.readU16();
     r.skip(2);          // ← padding before u32
     const datatypeId = r.readU32();
@@ -353,8 +353,11 @@ function parseOneCustom(r: BufReader): RawCustomData {
     const descSize   = r.readU16();
     const isString   = r.readU16() !== 0;
     r.skip(2);          // ← trailing padding
+    // v2+: group namespace size follows the struct, its string follows the description
+    const groupNsSize = version >= 2 ? r.readU16() : 0;
     const name = r.readStr(nameSize);
     const desc = r.readStr(descSize);
+    const groupNs = version >= 2 ? r.readStr(groupNsSize) : '';
 
     // CustomEntryFileData = 8 bytes (4×u16), no padding
     const rawEntries: RawCustomEntry[] = [];
@@ -363,12 +366,15 @@ function parseOneCustom(r: BufReader): RawCustomData {
         const eDescSize = r.readU16();
         const idSize    = r.readU16();
         const intID     = r.readU16();
+        // v2+: entry namespaceAlias size follows the struct
+        const aliasSize = version >= 2 ? r.readU16() : 0;
         const code  = r.readStr(codeSize);
         const eDesc = r.readStr(eDescSize);
         const strID = r.readStr(idSize);
-        rawEntries.push({ code, desc: eDesc, strID, intID });
+        const nsAlias = version >= 2 ? r.readStr(aliasSize) : '';
+        rawEntries.push({ code, desc: eDesc, strID, intID, nsAlias });
     }
-    return { datatypeId, name, desc, isStringData: isString, entries: rawEntries };
+    return { datatypeId, name, desc, isStringData: isString, ns: groupNs, entries: rawEntries };
 }
 
 // ── TS type mapping ───────────────────────────────────────────────────────────
@@ -546,7 +552,13 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                         const argName = r.readStr(argNameSize);
                         const argDescSize = r.readU16();
                         const argDesc = r.readStr(argDescSize);
-                        scriptArgs.push({ pardefId: pd, name: argName, desc: argDesc });
+                        // v2+: extra accepted pardefs ("Integer|String $x")
+                        const altPardefIds: number[] = [];
+                        if (hdr.version >= 2) {
+                            const altCount = r.readU16();
+                            for (let k = 0; k < altCount; k++) { altPardefIds.push(r.readU32()); }
+                        }
+                        scriptArgs.push({ pardefId: pd, altPardefIds, name: argName, desc: argDesc });
                     }
                     rawScripts.set(scriptName, { name: scriptName, returnTypes, args: scriptArgs });
                     break;
@@ -557,7 +569,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                 case 'OTFUNC':      parseOneOTFuncGroup(r); break;
                 case 'PROPERTIES':  rawProperties.push(parseOneProperty(r)); break;
                 // CUSTOM: each j iteration = one custom data type
-                case 'CUSTOM':      rawCustom.push(parseOneCustom(r));       break;
+                case 'CUSTOM':      rawCustom.push(parseOneCustom(r, hdr.version));       break;
                 default:
                     console.warn(`[XScript] Unknown section '${hdr.name}' at offset ${r.offset}`);
                     i = root.count; j = hdr.count; // stop parsing
@@ -712,6 +724,14 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
         }));
         if (members.length > 0) {
             constantNamespaces.set(ns, members);
+        }
+    }
+
+    // Custom-entry namespaces (TC::Small, Role::Fighter, FlRet::FLRET_LANDED, ...)
+    for (const custom of rawCustom) {
+        for (const e of custom.entries) {
+            addCustomNamespaceEntry(constantNamespaces, custom.name, e.code, e.desc,
+                { groupNs: custom.ns, alias: e.nsAlias });
         }
     }
 
