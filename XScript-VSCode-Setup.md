@@ -92,6 +92,24 @@ Array of symbols to pre-define at compile time — equivalent to passing `--defi
 
 You can also add symbols interactively: Command Palette (`Ctrl+Shift+P`) → **XScript: Add Compile-time Define**.
 
+#### `xscript.compiler.includes`
+Library files that are included in every compiled script — equivalent to `--include <file>` on the command line, or to an `#include "file"` line at the top of each script. Use it for shared files such as a `#datahint` library:
+
+```json
+"xscript.compiler.includes": ["src/libs/lib.datahints.xs"]
+```
+
+Paths are relative to the compiler working directory (`xscript.compiler.cwd`, the workspace folder by default); `${workspaceFolder}` can be used. A script that also has its own `#include` of the same file does not include it twice. *Compile All* skips these files, since a library has no `main()`.
+
+#### `xscript.compiler.textFile`
+The game text file (`.xml` or `.pck`, for example `t/0001-L044.xml`) that receives the default texts of `T()` and `#text` when you compile (`--text`). Page ids get the game's text prefix: page 9620 is written as 399620 for X3FL. Leave blank to not export texts.
+
+#### `xscript.compiler.multiType`
+`value` or `first` — how a `NUMBER|STRING $x` argument of `main` is written (`--multitype`). Blank uses the compiler default.
+
+#### `xscript.compiler.excludeFromCompileAll`
+More files that *Compile All* should skip.
+
 ---
 
 ## Using the extension
@@ -154,5 +172,11 @@ All settings are under **File → Preferences → Settings** (search `xscript`).
 | `xscript.compiler.outputDir` | *(blank)* | Output folder for compiled `.xml` files |
 | `xscript.compiler.compileOnSave` | `false` | Compile automatically on save |
 | `xscript.compiler.defines` | `[]` | Symbols to pre-define at compile time (e.g. `["DEBUG"]`) |
+| `xscript.compiler.includes` | `[]` | Library files included in every script (`--include`) |
+| `xscript.compiler.textFile` | *(blank)* | Game text file updated with `T()` / `#text` texts (`--text`) |
+| `xscript.compiler.multiType` | *(blank)* | `value` or `first` (`--multitype`) |
+| `xscript.compiler.excludeFromCompileAll` | `[]` | Files *Compile All* skips |
+
+The definition file must be in data format 4 (compiler 1.2.0 or later): rebuild an older `.dat` with `--builddata`.
 
 All path settings can be left blank — the extension will search for files in standard locations automatically.

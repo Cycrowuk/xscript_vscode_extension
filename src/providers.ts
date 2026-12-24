@@ -27,6 +27,9 @@ function fnDocumentation(fn: XFunction): vscode.MarkdownString {
     if (fn.returnTs !== 'void') {
         md.appendMarkdown(`\n\n**Returns:** \`${fn.returnTs}\``);
     }
+    if (fn.categoryPaths && fn.categoryPaths.length > 0) {
+        md.appendMarkdown(`\n\n**Category:** ${fn.categoryPaths.join('; ')}`);
+    }
     if (fn.example) {
         md.appendMarkdown('\n\n**Example:**\n```xscript\n' + fn.example + '\n```');
     }
@@ -168,6 +171,9 @@ function detectObjectType(
 export class XScriptCompletionProvider implements vscode.CompletionItemProvider {
     constructor(private db: XDatabase) {}
 
+    /** Use a reloaded database */
+    setDatabase(db: XDatabase): void { this.db = db; }
+
     provideCompletionItems(
         document: vscode.TextDocument,
         position: vscode.Position,
@@ -176,6 +182,11 @@ export class XScriptCompletionProvider implements vscode.CompletionItemProvider 
     ): vscode.CompletionItem[] | null {
 
         const prefix = linePrefix(document, position);
+
+        // ── Inside the key string of data::get("…") — the key completions come from dataHints.ts ─
+        if (/(?:\bdata\s*::\s*(?:get|set)|\b(?:get|set)GlobalData)\s*\(\s*"[^"]*$/.test(prefix)) {
+            return [];
+        }
 
         // ── After ->  →  method / property completions ───────────────────────
         if (isMethodContext(prefix)) {
@@ -465,6 +476,9 @@ export class XScriptCompletionProvider implements vscode.CompletionItemProvider 
 export class XScriptSignatureHelpProvider implements vscode.SignatureHelpProvider {
     constructor(private db: XDatabase) {}
 
+    /** Use a reloaded database */
+    setDatabase(db: XDatabase): void { this.db = db; }
+
     provideSignatureHelp(
         document: vscode.TextDocument,
         position: vscode.Position,
@@ -632,6 +646,9 @@ export class XScriptSignatureHelpProvider implements vscode.SignatureHelpProvide
 
 export class XScriptHoverProvider implements vscode.HoverProvider {
     constructor(private db: XDatabase) {}
+
+    /** Use a reloaded database */
+    setDatabase(db: XDatabase): void { this.db = db; }
 
     provideHover(
         document: vscode.TextDocument,

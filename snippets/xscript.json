@@ -1,0 +1,91 @@
+{
+  "main function": {
+    "prefix": "main",
+    "body": ["function main()", "{", "\t$0", "}"],
+    "description": "The main function of a script"
+  },
+  "function": {
+    "prefix": "function",
+    "body": ["function ${1:DATATYPE_INT} ${2:name}(${3})", "{", "\t$0", "}"],
+    "description": "User function"
+  },
+  "sub": {
+    "prefix": "sub",
+    "body": ["sub ${1:name}()", "{", "\t$0", "}"],
+    "description": "Sub (label / gosub / endsub)"
+  },
+  "switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:\\$value})",
+      "{",
+      "\tcase ${2:1}:",
+      "\t\t$0",
+      "\t\tbreak;",
+      "\tdefault:",
+      "\t\tbreak;",
+      "}"
+    ],
+    "description": "switch statement (converted to if / else if / else; every block must end with break;)"
+  },
+  "case": {
+    "prefix": "case",
+    "body": ["case ${1:1}:", "\t$0", "\tbreak;"],
+    "description": "case block inside a switch"
+  },
+  "foreach": {
+    "prefix": "foreach",
+    "body": ["foreach (${1:\\$item}, ${2:\\$array})", "{", "\t$0", "}"],
+    "description": "Loop over the items of an array"
+  },
+  "forTable": {
+    "prefix": "forTable",
+    "body": ["forTable (${1:\\$key}, ${2:\\$value}, ${3:\\$table})", "{", "\t$0", "}"],
+    "description": "Loop over the entries of a table"
+  },
+  "inline array": {
+    "prefix": "array",
+    "body": ["${1:\\$array} = { ${2:1, 2, 3} };"],
+    "description": "Inline array"
+  },
+  "inline table": {
+    "prefix": "table",
+    "body": ["${1:\\$table} = [ \"${2:key}\": ${3:\\$value} ];"],
+    "description": "Inline table (converted to tableAlloc + entry assignments)"
+  },
+  "T text": {
+    "prefix": "T",
+    "body": ["T(${1:\\$pageId}, ${2:1000}, \"${3:Default text}\")"],
+    "description": "Text from a text page; the default text is exported with --text"
+  },
+  "#text": {
+    "prefix": "#text",
+    "body": ["#text ${1:9620} ${2:1000} \"${3:Default text}\""],
+    "description": "Add a default text to the --text export without using it"
+  },
+  "#datahint": {
+    "prefix": "#datahint",
+    "body": ["#datahint \"${1:key}\" ${2|Integer,String,Table,Array,Sector,ShipObject,StationObject|}"],
+    "description": "Hint what data::get(\"key\") returns"
+  },
+  "#datahint with page id": {
+    "prefix": "#datahint-page",
+    "body": ["#datahint \"${1:pageid.key}\" Integer ${2:9620}"],
+    "description": "Hint a text page id: T() with a variable read from data::get can then be exported with --text"
+  },
+  "#pragma warning disable": {
+    "prefix": "#pragma",
+    "body": ["#pragma warning disable ${1:UnusedVariable}", "$0", "#pragma warning enable"],
+    "description": "Switch warnings off around some lines"
+  },
+  "#include": {
+    "prefix": "#include",
+    "body": ["#include \"${1:lib/lib.file.xs}\""],
+    "description": "Include another script file"
+  },
+  "#ifdef": {
+    "prefix": "#ifdef",
+    "body": ["#ifdef ${1:SYMBOL}", "\t$0", "#endif"],
+    "description": "Conditional compilation"
+  }
+}

@@ -18,7 +18,7 @@ import * as fs   from 'fs';
 import * as path from 'path';
 import {
     XDatabase, XFunction, XProperty, XConstant,
-    XScriptDef, XScriptArgDef,
+    XScriptDef, XScriptArgDef, XCategory, buildCategoryPaths, applyCategoryPaths,
     retTs, pardefToTs, makeParamName, addCustomNamespaceEntry,
 } from './xmlParser';
 
@@ -66,6 +66,9 @@ class BufReader {
     }
 }
 
+/** Data file format this extension reads — DATAVERSION in the compiler (4 adds command categories) */
+export const DATA_FORMAT_VERSION = 4;
+
 // ── Section header (DataFileHeaderRaw) ───────────────────────────────────────
 // short version(2) + short count(2) + char[14] = 18 bytes
 
@@ -104,7 +107,7 @@ interface RawProperty    { name: string; desc: string; getterId: number; setterI
 // ── Section parsers (match loadData() exactly) ────────────────────────────────
 
 // GAMEDATA — GameDataFileData = 14 bytes (7 × u16), no padding
-function parseGameData(r: BufReader): void {
+function parseGameData(r: BufReader): number[] {
     const engineMin = r.readU16();
     const engineMax = r.readU16();
     const texts     = r.readU16();
@@ -112,11 +115,13 @@ function parseGameData(r: BufReader): void {
     const idSize    = r.readU16();
     const dirSize   = r.readU16();
     const nameSize  = r.readU16();
-    for (let i = 0; i < texts; i++) { r.readU16(); }  // text prefixes
+    const prefixes: number[] = [];
+    for (let i = 0; i < texts; i++) { prefixes.push(r.readU16()); }  // text prefixes (39 for X3FL)
     r.readStr(idSize);
     r.readStr(dirSize);
     r.readStr(nameSize);
     void engineMin; void engineMax; void language;
+    return prefixes;
 }
 
 // DATATYPE — DataTypeFileData = 16 bytes
@@ -377,6 +382,27 @@ function parseOneCustom(r: BufReader, version: number): RawCustomData {
     return { datatypeId, name, desc, isStringData: isString, ns: groupNs, entries: rawEntries };
 }
 
+// CATEGORY — CategoryFileData = 12 bytes (id u32, parent u32, nameSize u16, reserved u16)
+function parseOneCategory(r: BufReader): { id: number; parent: number; name: string } {
+    const id       = r.readU32();
+    const parent   = r.readU32();
+    const nameSize = r.readU16();
+    r.skip(2);          // reserved
+    const name = r.readStr(nameSize);
+    return { id, parent, name };
+}
+
+// CATMAP — CategoryMapFileData = 8 bytes (funcId u32, count u16, reserved u16), then count × u32 category ids.
+// funcId is the id of the command (the same id as in GFUNC / OFUNC).
+function parseOneCategoryMap(r: BufReader): { funcId: number; ids: number[] } {
+    const funcId = r.readU32();
+    const count  = r.readU16();
+    r.skip(2);          // reserved
+    const ids: number[] = [];
+    for (let i = 0; i < count; i++) { ids.push(r.readU32()); }
+    return { funcId, ids };
+}
+
 // ── TS type mapping ───────────────────────────────────────────────────────────
 
 function buildDtToTs(dataTypes: RawDataType[]): Map<number, string> {
@@ -433,6 +459,12 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
     if (!root || root.name !== 'XSCRIPTDATA') {
         throw new Error(`Not a valid XSCRIPTDATA file (header: '${root?.name ?? '?'}')`);
     }
+    if (root.version !== DATA_FORMAT_VERSION) {
+        throw new Error(
+            `Unsupported data file format version ${root.version} (this extension reads version ${DATA_FORMAT_VERSION}). ` +
+            `Rebuild the .dat with the current XScriptCompiler (--builddata).`
+        );
+    }
 
     // Storage
     const rawDataTypes:  RawDataType[]    = [];
@@ -451,6 +483,9 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
     const rawMacros:     { name: string; argNames: string[]; hasBlock: boolean }[] = [];
     const rawCustom:     RawCustomData[] = [];
     const rawScripts     = new Map<string, XScriptDef>();
+    const rawCategories: { id: number; parent: number; name: string }[] = [];
+    const rawCatMap      = new Map<number, number[]>();
+    let   textPrefixes:  number[] = [];
 
     // ── Main section loop — mirrors loadData() outer for(i) / inner for(j) ──
 
@@ -460,7 +495,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
 
         for (let j = 0; j < hdr.count; j++) {
             switch (hdr.name) {
-                case 'GAMEDATA':    parseGameData(r);                         break;
+                case 'GAMEDATA':    textPrefixes = parseGameData(r);          break;
                 case 'DATATYPE':    rawDataTypes.push(parseOneDataType(r));   break;
                 case 'PARDEF':      rawParDefs.push(parseOneParDef(r));       break;
                 case 'WARES':       rawWares.push(parseOneWare(r));           break;
@@ -563,6 +598,12 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                     rawScripts.set(scriptName, { name: scriptName, returnTypes, args: scriptArgs });
                     break;
                 }
+                case 'CATEGORY':    rawCategories.push(parseOneCategory(r)); break;
+                case 'CATMAP': {
+                    const cm = parseOneCategoryMap(r);
+                    rawCatMap.set(cm.funcId, cm.ids);
+                    break;
+                }
                 case 'SFUNC':       parseOneSFunc(r);      break;
                 case 'SPECIALKEY':  parseOneSpecialKey(r); break;
                 // OTFUNC: each j iteration = one datatype group
@@ -627,6 +668,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
             refTypes: refs, returnStyle: rstyle, returnType: rdtype,
             returnTs: retTs(rstyle, rdtype), args, example: raw.example, scope,
             namespace: null, namespaceAlias: null,
+            categories: rawCatMap.get(raw.id) ?? [],
         };
     }
 
@@ -659,6 +701,8 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
 
     for (const raw of rawGFuncs) { addFunc(convertFunction(raw)); }
     for (const raw of rawOFuncs) { addFunc(convertFunction(raw)); }
+    const categories = buildCategoryPaths(rawCategories) as XCategory[];
+    applyCategoryPaths(functions.values(), categories);
 
     // Properties
     const properties: XProperty[] = rawProperties.map(p => {
@@ -757,5 +801,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
         namespaceFunctions, constantNamespaces, namespaces,
         macros: rawMacros,
         scripts: rawScripts,
+        categories,
+        textPrefixes,
     };
 }

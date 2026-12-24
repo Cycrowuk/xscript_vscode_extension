@@ -4,6 +4,24 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 
 ---
 
+## What's New in v2.2.0
+
+Companion release for XScript Compiler v1.2.0:
+
+- **Data file format 4** — the binary `.dat` reader now follows the compiler's current format: command categories (`CATEGORY` / `CATMAP`), the game text prefix, version 2 `SCRIPTS` entries (alternative argument types) and version 2 `CUSTOM` data (namespaces and aliases for custom constants, usable as `Namespace::Member`). A `.dat` from an older compiler is refused with a message to rebuild it with `--builddata`; the compile commands keep working even when no definition file could be loaded
+- **Command categories** — hover and completion docs show where a command sits in the in-game script editor menu (for example *General Commands > Flow Control*); the XML definition file's `<Categories>` and `categories="…"` are read as well
+- **`--include` libraries** — new setting `xscript.compiler.includes` passes `--include <file>` for each entry, so shared files (such as a `#datahint` library) are included in every script without an `#include` line. The included files are skipped by *Compile All*; `xscript.compiler.excludeFromCompileAll` skips more
+- **Text export** — new setting `xscript.compiler.textFile` passes `--text <file>`: the default texts of `T()` and `#text` are written to the game text file when you compile (page 9620 becomes page 399620 for X3FL)
+- **`xscript.compiler.multiType`** — passes `--multitype first|value`
+- **Data key completion** — inside `data::get("…")`, `data::set("…")`, `getGlobalData("…")` and `setGlobalData("…")` the keys from all `#datahint` lines of the workspace (and the keys already used in code) are offered; hovering a key shows its hinted type and value
+- **Syntax highlighting** for `switch` / `case` / `default`, `forTable`, `#datahint`, `#text` and `#pragma warning`
+- **Snippets** — `switch`, `case`, `forTable`, `foreach`, inline array / table, `T()`, `#text`, `#datahint`, `#pragma`, `#include`, `#ifdef`, `main`, `function`, `sub`
+- **Error messages without a file** (for example an `--include` file that cannot be opened) are shown on the script being compiled
+- **Argument counting** in the static diagnostics no longer counts commas inside strings, `{ }` inline arrays or `[ ]` inline tables
+- **Reloading** now updates the running IntelliSense, and `default_data.dat` is watched as well as `x3fl.dat`
+
+---
+
 ## What's New in v2.1.0
 
 - **`race::` namespace** — `race::Argon` and the other race constants are recognised in both the `.dat` and XML data loaders (mirroring the compiler), and highlighted in the editor; a data-defined `race` namespace still takes priority
@@ -73,7 +91,10 @@ Custom entries set their namespace in the data file: `namespace="..."` on the `<
 | **Signature help** | Full parameter names and descriptions as you type inside `(` |
 | **Hover docs** | Hover any function name to see description, parameters, return type, and example |
 | **Diagnostics** | Warns on obvious argument count mismatches |
-| **Auto-reload** | Automatically reloads when `x3fl.xml` changes in your workspace |
+| **Auto-reload** | Automatically reloads when `x3fl.dat` / `default_data.dat` / `x3fl.xml` changes in your workspace |
+| **Command categories** | Hover and completion docs show the in-game menu category of a command |
+| **Data keys** | `data::get("…")` key completion and hover from the workspace's `#datahint` lines |
+| **Snippets** | `switch`, `forTable`, `foreach`, inline arrays and tables, `T()`, `#text`, `#datahint`, … |
 
 ---
 
@@ -213,7 +234,14 @@ Open Settings (`Ctrl+,`) and search for `xscript.compiler`:
     "xscript.compiler.outputDir": "C:\\XScript\\output",
 
     // Optional: compile automatically whenever a .xs file is saved
-    "xscript.compiler.compileOnSave": false
+    "xscript.compiler.compileOnSave": false,
+
+    // Optional: libraries included in every script (--include), e.g. a #datahint library.
+    // Relative to the compiler working directory; ${workspaceFolder} works too.
+    "xscript.compiler.includes": ["src/libs/lib.datahints.xs"],
+
+    // Optional: game text file that receives the default texts of T() and #text (--text)
+    "xscript.compiler.textFile": "t/0001-L044.xml"
 }
 ```
 
@@ -296,9 +324,12 @@ xscript-x3fl/
 │   ├── xmlParser.ts      # Parses x3fl.xml into the function database
 │   ├── binaryParser.ts   # Parses x3fl.dat / default_data.dat binary format
 │   ├── providers.ts      # Completion, SignatureHelp, Hover providers
+│   ├── dataHints.ts      # #datahint index, data::get("key") completion and hover
 │   └── diagnostics.ts    # Argument count checking
 ├── syntaxes/
 │   └── xscript.tmLanguage.json   # TextMate grammar for syntax highlighting
+├── snippets/
+│   └── xscript.json      # Code snippets
 ├── icons/
 │   └── icon.png          # Extension marketplace icon
 ├── language-configuration.json   # Brackets, comments, auto-close

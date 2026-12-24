@@ -32,6 +32,19 @@ export interface CompilerConfig {
     errorPattern: string;
     /** Pre-defined symbols passed as --define:NAME (for #ifdef use) */
     defines:      string[];
+    /** Library files included in every compiled script (--include <file>), e.g. shared #datahint libraries */
+    includes:     string[];
+    /** Game text file (.xml / .pck) updated with the default texts of T() and #text (--text <file>); empty = omit */
+    textFile:     string;
+    /** How a "NUMBER|STRING $x" argument is written: '' = compiler default, or 'first' / 'value' (--multitype) */
+    multiType:    string;
+    /** Files never compiled by "Compile All" (the included libraries are always skipped) */
+    excludeFromCompileAll: string[];
+}
+
+/** Replace ${workspaceFolder} in a setting value */
+function expandVars(value: string, workspaceRoot: string): string {
+    return value.replace(/\$\{workspaceFolder\}/g, workspaceRoot);
 }
 
 // Candidate exe names to probe when exePath is not configured
@@ -121,6 +134,10 @@ export function loadCompilerConfig(workspaceRoot: string): CompilerConfig {
         onSave:       cfg.get<boolean>('compileOnSave')  ?? false,
         errorPattern: cfg.get<string>('errorPattern')    ?? '',
         defines:      cfg.get<string[]>('defines')       ?? [],
+        includes:     (cfg.get<string[]>('includes')     ?? []).map(f => expandVars(f.trim(), workspaceRoot)).filter(Boolean),
+        textFile:     expandVars((cfg.get<string>('textFile') ?? '').trim(), workspaceRoot),
+        multiType:    cfg.get<string>('multiType')       ?? '',
+        excludeFromCompileAll: (cfg.get<string[]>('excludeFromCompileAll') ?? []).map(f => expandVars(f.trim(), workspaceRoot)).filter(Boolean),
     };
 }
 
@@ -148,6 +165,21 @@ function buildArgs(inputFile: string, config: CompilerConfig): string[] {
     for (const def of config.defines) {
         const name = def.trim();
         if (name) { args.push(`--define:${name}`); }
+    }
+
+    // --include <file>  — library included in every script (as if it started with #include "<file>")
+    for (const inc of config.includes) {
+        args.push('--include', inc);
+    }
+
+    // --text <file>  — export the default texts of T() / #text into the game text file
+    if (config.textFile) {
+        args.push('--text', config.textFile);
+    }
+
+    // --multitype first|value
+    if (config.multiType === 'first' || config.multiType === 'value') {
+        args.push('--multitype', config.multiType);
     }
 
     return args;
@@ -194,7 +226,7 @@ interface ParsedError {
 //
 // The location block is right-padded with spaces to setw(12) so there may be
 // leading spaces before the '['.  We allow for that with \s*.
-const XSCRIPT_PATTERN = /^Compile\s+(Error|Warning)\s+\[#(\d+)\]:\s*\[([^\]]+):(\d+):(\d+)\]\s*-\s*(.+)$/;
+const XSCRIPT_PATTERN = /^Compile\s+(Error|Warning)\s+\[#(\d+)\]:\s*\[([^\]]*):(\d+):(\d+)\]\s*-\s*(.+)$/;
 
 // Fallback patterns for any other format (kept for robustness)
 const FALLBACK_PATTERNS: RegExp[] = [
@@ -220,7 +252,8 @@ function parseSeverity(s: string): vscode.DiagnosticSeverity {
 function parseCompilerOutput(
     output: string,
     customPattern: string,
-    cwd: string
+    cwd: string,
+    inputFile: string
 ): Map<vscode.Uri, vscode.Diagnostic[]> {
 
     const fallbackRegexes = buildFallbackRegexList(customPattern);
@@ -244,13 +277,16 @@ function parseCompilerOutput(
 
             // The file part may have leading spaces from setw(12) padding — trim it
             let resolvedFile = filePart.trim();
-            if (!path.isAbsolute(resolvedFile)) {
+            if (!resolvedFile) {
+                // errors without a file (e.g. an --include file that cannot be opened) belong to the compiled script
+                resolvedFile = inputFile;
+            } else if (!path.isAbsolute(resolvedFile)) {
                 resolvedFile = path.resolve(cwd, resolvedFile);
             }
 
             parsed = {
                 file:     resolvedFile,
-                line:     parseInt(lineStr, 10),
+                line:     Math.max(1, parseInt(lineStr, 10)),
                 col:      parseInt(colStr, 10),
                 severity: parseSeverity(severityStr),
                 message:  message.trim(),
@@ -352,7 +388,7 @@ export class XScriptCompiler {
         config: CompilerConfig,
         onLine?: (line: string) => void
     ): Promise<boolean> {
-        const files = await vscode.workspace.findFiles('**/*.xs', '**/node_modules/**');
+        const files = await this._findCompilableFiles(config);
         if (files.length === 0) {
             const msg = 'XScript: No .xs files found in workspace.';
             onLine ? onLine(msg) : vscode.window.showInformationMessage(msg);
@@ -369,7 +405,7 @@ export class XScriptCompiler {
 
     /** Compile all .xs files — used by the command palette (no line callback). */
     async compileAll(config: CompilerConfig): Promise<void> {
-        const files = await vscode.workspace.findFiles('**/*.xs', '**/node_modules/**');
+        const files = await this._findCompilableFiles(config);
         if (files.length === 0) {
             vscode.window.showInformationMessage('XScript: No .xs files found in workspace.');
             return;
@@ -403,6 +439,17 @@ export class XScriptCompiler {
 
     // ── Internal ──────────────────────────────────────────────────────────────
 
+    /** All .xs files of the workspace except the --include libraries and anything listed in
+     *  xscript.compiler.excludeFromCompileAll (libraries have no main() and cannot be compiled alone). */
+    private async _findCompilableFiles(config: CompilerConfig): Promise<vscode.Uri[]> {
+        const files = await vscode.workspace.findFiles('**/*.xs', '**/node_modules/**');
+        const skip = new Set<string>();
+        for (const f of [...config.includes, ...config.excludeFromCompileAll]) {
+            skip.add(path.resolve(config.cwd, f).toLowerCase());
+        }
+        return files.filter(u => !skip.has(path.resolve(u.fsPath).toLowerCase()));
+    }
+
     private async _runCompiler(
         inputFile: string,
         config: CompilerConfig,
@@ -431,6 +478,8 @@ export class XScriptCompiler {
             `Exe:       ${config.exePath}`,
             `Data:      ${config.dataFile || '(none — --load_data omitted)'}`,
             `Defines:   ${definesSummary}`,
+            `Includes:  ${config.includes.length > 0 ? config.includes.join(', ') : '(none)'}`,
+            `Text file: ${config.textFile || '(none — texts are not exported)'}`,
             `Command:   ${config.exePath} ${args.join(' ')}`,
             `Output:    ${outputXml}`,
             '',
@@ -504,7 +553,7 @@ export class XScriptCompiler {
                 );
 
                 // Parse output and build diagnostics
-                const diagMap = parseCompilerOutput(output, config.errorPattern, config.cwd);
+                const diagMap = parseCompilerOutput(output, config.errorPattern, config.cwd, inputFile);
 
                 let errorCount   = 0;
                 let warningCount = 0;

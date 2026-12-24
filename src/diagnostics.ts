@@ -14,6 +14,9 @@ export class XScriptDiagnosticsProvider {
         context.subscriptions.push(this.collection);
     }
 
+    /** Use a reloaded database */
+    setDatabase(db: XDatabase): void { this.db = db; }
+
     /** Run diagnostics on a document */
     update(document: vscode.TextDocument): void {
         if (document.languageId !== 'xscript') { return; }
@@ -45,11 +48,20 @@ export class XScriptDiagnosticsProvider {
                 let passedCount = 0;
                 if (argsStr !== '') {
                     // Count commas at depth 0
+                    // Skips commas inside "strings", inline arrays { } and inline tables [ ]
                     let depth = 0;
+                    let quote = '';
                     passedCount = 1;
-                    for (const ch of argsStr) {
-                        if (ch === '(' || ch === '[') { depth++; }
-                        else if (ch === ')' || ch === ']') { depth--; }
+                    for (let ci = 0; ci < argsStr.length; ci++) {
+                        const ch = argsStr[ci];
+                        if (quote) {
+                            if (ch === '\\') { ci++; }
+                            else if (ch === quote) { quote = ''; }
+                            continue;
+                        }
+                        if (ch === '"' || ch === "'") { quote = ch; }
+                        else if (ch === '(' || ch === '[' || ch === '{') { depth++; }
+                        else if (ch === ')' || ch === ']' || ch === '}') { depth--; }
                         else if (ch === ',' && depth === 0) { passedCount++; }
                     }
                 }

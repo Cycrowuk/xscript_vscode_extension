@@ -11,12 +11,22 @@ import {
     XScriptHoverProvider,
 } from './providers';
 import { XScriptDiagnosticsProvider } from './diagnostics';
+import { DataHintIndex, DataKeyCompletionProvider, DataKeyHoverProvider } from './dataHints';
 
 // ── Globals ────────────────────────────────────────────────────────────────────
 
 let db: XDatabase | null = null;
 let statusBarItem: vscode.StatusBarItem;
 let compiler: XScriptCompiler | null = null;
+
+/** The language providers; created once a definition file has loaded, then handed each reloaded database */
+interface Providers {
+    completion: XScriptCompletionProvider;
+    signature:  XScriptSignatureHelpProvider;
+    hover:      XScriptHoverProvider;
+    diagnostics: XScriptDiagnosticsProvider;
+}
+let providers: Providers | null = null;
 
 // ── Database loader ────────────────────────────────────────────────────────────
 
@@ -175,9 +185,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBarItem.show();
     context.subscriptions.push(statusBarItem);
 
-    // Load definition database
+    // Load definition database. Without one the compile commands still work; only IntelliSense is off.
     db = await loadDatabase(context);
-    if (!db) { return; }
 
     // Compiler instance
     compiler = new XScriptCompiler(context);
@@ -203,46 +212,64 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         { language: 'javascript', pattern: '**/*.xs' },
     ];
 
-    // Completion — trigger on '>' (second char of '->') only.
-    // Trigger on '>' (for ->) and ':' (second colon of ::).
-    // Do NOT trigger on '.' — that char appears inside $my.variable names.
+    // Keys of data::get("…"): from the #datahint lines and the data::get/set calls of the workspace.
+    // Works without a definition file.
+    const dataHints = new DataHintIndex(context);
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider(
-            selector,
-            new XScriptCompletionProvider(db),
-            '>', ':'
-        )
+        vscode.languages.registerCompletionItemProvider(selector, new DataKeyCompletionProvider(dataHints), '"'),
+        vscode.languages.registerHoverProvider(selector, new DataKeyHoverProvider(dataHints))
     );
 
-    // Signature help
-    context.subscriptions.push(
-        vscode.languages.registerSignatureHelpProvider(
-            selector,
-            new XScriptSignatureHelpProvider(db),
-            '(', ','
-        )
-    );
-
-    // Hover
-    context.subscriptions.push(
-        vscode.languages.registerHoverProvider(selector, new XScriptHoverProvider(db))
-    );
-
-    // Static diagnostics (arg-count checking)
-    const staticDiag = new XScriptDiagnosticsProvider(db, context);
-    const runStatic  = (doc: vscode.TextDocument) => {
-        if (doc.languageId === 'xscript' ||
-            (doc.languageId === 'javascript' && doc.fileName.endsWith('.xs'))) {
-            staticDiag.update(doc);
+    // Creates the providers on the first successful load, hands the new database to them after a reload
+    const applyDatabase = (): void => {
+        if (!db) { return; }
+        if (providers) {
+            providers.completion.setDatabase(db);
+            providers.signature.setDatabase(db);
+            providers.hover.setDatabase(db);
+            providers.diagnostics.setDatabase(db);
+            return;
         }
+
+        providers = {
+            completion:  new XScriptCompletionProvider(db),
+            signature:   new XScriptSignatureHelpProvider(db),
+            hover:       new XScriptHoverProvider(db),
+            diagnostics: new XScriptDiagnosticsProvider(db, context),
+        };
+
+        // Completion — trigger on '>' (second char of '->') and ':' (second colon of ::).
+        // Do NOT trigger on '.' — that char appears inside $my.variable names.
+        context.subscriptions.push(
+            vscode.languages.registerCompletionItemProvider(selector, providers.completion, '>', ':'),
+            vscode.languages.registerSignatureHelpProvider(selector, providers.signature, '(', ','),
+            vscode.languages.registerHoverProvider(selector, providers.hover)
+        );
+
+        // Static diagnostics (arg-count checking)
+        const staticDiag = providers.diagnostics;
+        const runStatic  = (doc: vscode.TextDocument) => {
+            if (doc.languageId === 'xscript' ||
+                (doc.languageId === 'javascript' && doc.fileName.endsWith('.xs'))) {
+                staticDiag.update(doc);
+            }
+        };
+        context.subscriptions.push(
+            vscode.workspace.onDidOpenTextDocument(runStatic),
+            vscode.workspace.onDidChangeTextDocument((e: vscode.TextDocumentChangeEvent) => runStatic(e.document)),
+            vscode.workspace.onDidSaveTextDocument(runStatic),
+            vscode.workspace.onDidCloseTextDocument((d: vscode.TextDocument) => staticDiag.clear(d))
+        );
+        for (const doc of vscode.workspace.textDocuments) { runStatic(doc); }
     };
-    context.subscriptions.push(
-        vscode.workspace.onDidOpenTextDocument(runStatic),
-        vscode.workspace.onDidChangeTextDocument((e: vscode.TextDocumentChangeEvent) => runStatic(e.document)),
-        vscode.workspace.onDidSaveTextDocument(runStatic),
-        vscode.workspace.onDidCloseTextDocument((d: vscode.TextDocument) => staticDiag.clear(d))
-    );
-    for (const doc of vscode.workspace.textDocuments) { runStatic(doc); }
+
+    /** Load the definition file again and give it to the providers */
+    const reloadDatabase = async (): Promise<XDatabase | null> => {
+        db = await loadDatabase(context);
+        applyDatabase();
+        return db;
+    };
+    applyDatabase();
 
     // ── Compile-on-save ─────────────────────────────────────────────────────
 
@@ -310,10 +337,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // Reload definition database
     context.subscriptions.push(
         vscode.commands.registerCommand('xscript.reloadDatabase', async () => {
-            db = await loadDatabase(context);
-            if (db) {
+            const loaded = await reloadDatabase();
+            if (loaded) {
                 vscode.window.showInformationMessage(
-                    `XScript: Reloaded — ${db.functions.size.toLocaleString()} functions.`
+                    `XScript: Reloaded — ${loaded.functions.size.toLocaleString()} functions, ` +
+                    `${loaded.categories.length} categories.`
                 );
             }
         })
@@ -339,16 +367,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.workspace.onDidChangeConfiguration(async (e: vscode.ConfigurationChangeEvent) => {
             if (e.affectsConfiguration('xscript.xmlPath') ||
                 e.affectsConfiguration('xscript.dataPath')) {
-                db = await loadDatabase(context);
+                await reloadDatabase();
             }
         })
     );
 
-    const datWatcher = vscode.workspace.createFileSystemWatcher('**/x3fl.dat');
+    const datWatcher = vscode.workspace.createFileSystemWatcher('**/{x3fl,default_data}.dat');
     const xmlWatcher = vscode.workspace.createFileSystemWatcher('**/x3fl.xml');
     const reload     = async () => {
-        db = await loadDatabase(context);
-        vscode.window.showInformationMessage('XScript: Definition file changed — reloaded.');
+        if (await reloadDatabase()) {
+            vscode.window.showInformationMessage('XScript: Definition file changed — reloaded.');
+        }
     };
     context.subscriptions.push(
         datWatcher, xmlWatcher,
@@ -356,7 +385,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         xmlWatcher.onDidChange(reload),
     );
 
-    console.log(`[XScript] Activated. ${db.functions.size} functions loaded.`);
+    console.log(`[XScript] Activated. ${db ? db.functions.size : 0} functions loaded.`);
 }
 
 // ── Deactivate ─────────────────────────────────────────────────────────────────

@@ -2,7 +2,7 @@
   "name": "xscript-x3fl",
   "displayName": "XScript — X3 Farnham's Legacy",
   "description": "IntelliSense, syntax highlighting, and compiler integration for X3 Farnham's Legacy XScript",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "license": "MIT",
   "publisher": "x3fl",
   "engines": {
@@ -195,6 +195,37 @@
           "default": "",
           "description": "Custom regex with named groups to parse compiler error output. Named groups: file, line, col (optional), severity (optional), message. Leave blank to use built-in patterns."
         },
+        "xscript.compiler.includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Library files included in every compiled script (--include), as if each script started with #include \"file\". E.g. [\"src/libs/lib.datahints.xs\"]. Paths are relative to the compiler working directory; ${workspaceFolder} can be used. These files are skipped by Compile All."
+        },
+        "xscript.compiler.textFile": {
+          "type": "string",
+          "default": "",
+          "description": "Game text file (.xml or .pck, e.g. t/0001-L044.xml) that is updated with the default texts of T() and #text when compiling (--text). Page ids get the game's text prefix (page 9620 is written as 399620 for X3FL). Leave blank to not export texts."
+        },
+        "xscript.compiler.multiType": {
+          "type": "string",
+          "enum": [
+            "",
+            "value",
+            "first"
+          ],
+          "default": "",
+          "description": "How a main() argument that lists several types (NUMBER|STRING $x) is written to the script (--multitype). Blank uses the compiler default (value)."
+        },
+        "xscript.compiler.excludeFromCompileAll": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Files that Compile All skips (paths relative to the compiler working directory). The files in xscript.compiler.includes are always skipped."
+        },
         "xscript.compiler.defines": {
           "type": "array",
           "items": {
@@ -204,7 +235,13 @@
           "description": "List of symbols to pre-define when compiling (equivalent to --define:NAME on the command line). E.g. [\"DEBUG\", \"PLATFORM_PC\"]."
         }
       }
-    }
+    },
+    "snippets": [
+      {
+        "language": "xscript",
+        "path": "./snippets/xscript.json"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run compile",
@@ -215,8 +252,8 @@
   "devDependencies": {
     "@types/node": "^18.0.0",
     "@types/vscode": "^1.75.0",
-    "typescript": "^5.0.0",
-    "@vscode/vsce": "^2.0.0"
+    "@vscode/vsce": "^2.32.0",
+    "typescript": "^5.0.0"
   },
   "allowScripts": {
     "@vscode/vsce-sign@2.0.9": true,

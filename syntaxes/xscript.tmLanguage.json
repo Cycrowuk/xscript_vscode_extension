@@ -51,17 +51,27 @@
       "comment": "v0.8: 'function [ReturnType] name(params)' — highlight keyword, return type, and function name distinctly",
       "match": "^\\s*(function)(?:\\s+((?:DATATYPE_[A-Z_]+|void)(?:\\|(?:DATATYPE_[A-Z_]+|void))*))?\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()",
       "captures": {
-        "1": { "name": "keyword.declaration.function.xscript" },
-        "2": { "name": "support.type.xscript" },
-        "3": { "name": "entity.name.function.definition.xscript" }
+        "1": {
+          "name": "keyword.declaration.function.xscript"
+        },
+        "2": {
+          "name": "support.type.xscript"
+        },
+        "3": {
+          "name": "entity.name.function.definition.xscript"
+        }
       }
     },
     "sub-definition": {
       "comment": "v0.8: 'sub name()' — highlight keyword and sub name",
       "match": "^\\s*(sub)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()",
       "captures": {
-        "1": { "name": "keyword.declaration.function.xscript" },
-        "2": { "name": "entity.name.function.definition.xscript" }
+        "1": {
+          "name": "keyword.declaration.function.xscript"
+        },
+        "2": {
+          "name": "entity.name.function.definition.xscript"
+        }
       }
     },
     "comments": {
@@ -133,7 +143,7 @@
         },
         {
           "name": "keyword.control.xscript",
-          "match": "\\b(if|else|while|for|foreach|return|break|continue|abort|end|skip|gosub|goto|wait|interrupt|start|stop|do|inc|dec|dim|global|local)\\b"
+          "match": "\\b(if|else|while|for|foreach|forTable|switch|case|default|return|break|continue|abort|end|skip|gosub|goto|wait|interrupt|start|stop|do|inc|dec|dim|global|local)\\b"
         },
         {
           "name": "keyword.operator.logical.xscript",
@@ -279,6 +289,111 @@
     },
     "preprocessor": {
       "patterns": [
+        {
+          "comment": "#datahint \"key\" Type[|Type] [value] — what data::get(\"key\") returns; a numeric value is the text page id",
+          "name": "meta.preprocessor.datahint.xscript",
+          "match": "^\\s*(#datahint)\\s+(\"[^\"]*\")\\s+([A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*(?:\\|[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*)*)(?:\\s+(\\d+|\"[^\"]*\"))?\\s*(//.*)?$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.preprocessor.xscript"
+            },
+            "2": {
+              "name": "string.quoted.double.datahint.key.xscript"
+            },
+            "3": {
+              "patterns": [
+                {
+                  "name": "support.type.xscript",
+                  "match": "[A-Za-z_][A-Za-z0-9_]*"
+                },
+                {
+                  "name": "keyword.operator.xscript",
+                  "match": "\\|"
+                }
+              ]
+            },
+            "4": {
+              "patterns": [
+                {
+                  "name": "constant.numeric.integer.xscript",
+                  "match": "\\d+"
+                },
+                {
+                  "name": "string.quoted.double.xscript",
+                  "match": "\"[^\"]*\""
+                }
+              ]
+            },
+            "5": {
+              "name": "comment.line.double-slash.xscript"
+            }
+          }
+        },
+        {
+          "comment": "#text page id \"default text\" — adds a text to the --text export",
+          "name": "meta.preprocessor.text.xscript",
+          "begin": "^\\s*(#text)\\s+(\\d+)\\s+(\\d+)\\s+(?=\")",
+          "end": "$",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.preprocessor.xscript"
+            },
+            "2": {
+              "name": "constant.numeric.integer.xscript"
+            },
+            "3": {
+              "name": "constant.numeric.integer.xscript"
+            }
+          },
+          "patterns": [
+            {
+              "name": "string.quoted.double.xscript",
+              "begin": "\"",
+              "end": "\"",
+              "patterns": [
+                {
+                  "name": "constant.character.escape.xscript",
+                  "match": "\\\\."
+                }
+              ]
+            },
+            {
+              "name": "comment.line.double-slash.xscript",
+              "match": "//.*$"
+            }
+          ]
+        },
+        {
+          "comment": "#pragma warning disable|enable|restore [names or numbers]",
+          "name": "meta.preprocessor.pragma.xscript",
+          "match": "^\\s*(#pragma)\\s+(warning)\\s+(disable|enable|restore)\\b([^/]*)(//.*)?$",
+          "captures": {
+            "1": {
+              "name": "keyword.control.preprocessor.xscript"
+            },
+            "2": {
+              "name": "keyword.other.preprocessor.xscript"
+            },
+            "3": {
+              "name": "keyword.control.preprocessor.xscript"
+            },
+            "4": {
+              "patterns": [
+                {
+                  "name": "constant.numeric.integer.xscript",
+                  "match": "\\b\\d+\\b"
+                },
+                {
+                  "name": "entity.name.tag.xscript",
+                  "match": "[A-Za-z_][A-Za-z0-9_]*"
+                }
+              ]
+            },
+            "5": {
+              "name": "comment.line.double-slash.xscript"
+            }
+          }
+        },
         {
           "comment": "Preprocessor conditionals",
           "name": "meta.preprocessor.xscript",

@@ -27,6 +27,20 @@ export interface XFunction {
     namespace: string | null;
     /** Name to use when called via namespace (e.g. 'random' for Utils::random) */
     namespaceAlias: string | null;
+    /** Ids of the in-game script editor menu categories this command is listed in (data format 4) */
+    categories: number[];
+    /** Full menu paths of the categories, e.g. "General Commands > Flow Control" (filled in after loading) */
+    categoryPaths?: string[];
+}
+
+/** A command category: one node of the in-game script editor menu (data format 4) */
+export interface XCategory {
+    id: number;
+    /** Parent category id, 0 = top level */
+    parent: number;
+    name: string;
+    /** Full menu path, e.g. "General Commands > Flow Control" */
+    path: string;
 }
 
 export interface XProperty {
@@ -93,6 +107,38 @@ export interface XDatabase {
     macros: XMacro[];
     /** Script definitions extracted from .xs/.xml files during --builddata */
     scripts: Map<string, XScriptDef>;
+    /** Command categories (the in-game script editor menu), in menu order */
+    categories: XCategory[];
+    /** Text page prefixes of the game (39 for X3FL): page 9620 is page 399620 in the game */
+    textPrefixes: number[];
+}
+
+/** Fill in the full menu path of every category */
+export function buildCategoryPaths(cats: { id: number; parent: number; name: string }[]): XCategory[] {
+    const byId = new Map<number, { id: number; parent: number; name: string }>();
+    for (const c of cats) { byId.set(c.id, c); }
+    return cats.map(c => {
+        const names: string[] = [c.name];
+        const seen = new Set<number>([c.id]);
+        let p = byId.get(c.parent);
+        while (p && !seen.has(p.id)) {
+            names.unshift(p.name);
+            seen.add(p.id);
+            p = byId.get(p.parent);
+        }
+        return { id: c.id, parent: c.parent, name: c.name, path: names.join(' > ') };
+    });
+}
+
+/** Set categoryPaths on every function (call once the categories are known) */
+export function applyCategoryPaths(functions: Iterable<XFunction>, categories: XCategory[]): void {
+    const byId = new Map<number, XCategory>();
+    for (const c of categories) { byId.set(c.id, c); }
+    for (const fn of functions) {
+        fn.categoryPaths = fn.categories
+            .map(id => byId.get(id)?.path)
+            .filter((p): p is string => !!p);
+    }
 }
 
 // ── Pardef → TypeScript type ──────────────────────────────────────────────────
@@ -291,11 +337,17 @@ export function parseXml(xmlPath: string): XDatabase {
         const namespace      = nsMatch      ? nsMatch[1]      : null;
         const namespaceAlias = nsAliasMatch ? nsAliasMatch[1] : null;
 
+        // categories="101,603" — ids of the <Category> entries the command is listed in
+        const catMatch = /\bcategories="([^"]*)"/.exec(fm[0]);
+        const categories = catMatch
+            ? catMatch[1].split(',').map(t => parseInt(t.trim(), 10)).filter(n => !isNaN(n))
+            : [];
+
         const fn: XFunction = {
             id: fid, name, description: desc, refTypes,
             returnStyle, returnType,
             returnTs: retTs(returnStyle, returnType),
-            args, example, scope, namespace, namespaceAlias,
+            args, example, scope, namespace, namespaceAlias, categories,
         };
 
         functions.set(fid, fn);
@@ -413,6 +465,29 @@ export function parseXml(xmlPath: string): XDatabase {
         macros.push({ name: macroName, argNames, hasBlock });
     }
 
+    // ── Parse command categories (<Categories><Category id="100" name="..."> nested) ──
+    const rawCats: { id: number; parent: number; name: string }[] = [];
+    const catBlock = /<Categories>([\s\S]*?)<\/Categories>/.exec(xml);
+    if (catBlock) {
+        const stack: number[] = [];
+        const tagRe = /<(\/?)Category\b([^>]*?)(\/?)>/g;
+        let tm: RegExpExecArray | null;
+        while ((tm = tagRe.exec(catBlock[1])) !== null) {
+            if (tm[1]) { stack.pop(); continue; }       // </Category>
+            const id   = parseInt(attr(tm[2], 'id'), 10);
+            const name = attr(tm[2], 'name');
+            if (!isNaN(id)) {
+                rawCats.push({ id, parent: stack.length > 0 ? stack[stack.length - 1] : 0, name });
+            }
+            if (!tm[3]) { stack.push(isNaN(id) ? 0 : id); } // opening tag with children
+        }
+    }
+    const categories = buildCategoryPaths(rawCats);
+    applyCategoryPaths(functions.values(), categories);
+
+    // <TextPrefix value="39"/> — game text page prefix
+    const textPrefixes = allMatches(/<TextPrefix\s+value="(\d+)"/g, xml).map(m => parseInt(m[1], 10));
+
     // ── Build scoped lists ────────────────────────────────────────────────────
 
     const shipFunctions:    XFunction[] = [];
@@ -477,5 +552,7 @@ export function parseXml(xmlPath: string): XDatabase {
         namespaces: allNamespaces,
         macros,
         scripts: new Map<string, XScriptDef>(),
+        categories,
+        textPrefixes,
     };
 }
