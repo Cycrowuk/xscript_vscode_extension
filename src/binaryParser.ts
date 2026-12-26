@@ -579,6 +579,10 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                     const rtCount = r.readU32();
                     const returnTypes: number[] = [];
                     for (let ri = 0; ri < rtCount; ri++) { returnTypes.push(r.readU32()); }
+                    // v3+: script description (#DESCRIPTION)
+                    const scriptDesc = hdr.version >= 3 ? r.readStr(r.readU16()) : '';
+                    // v4+: flags (bit 0 = defined by an .xs source file)
+                    const scriptFlags = hdr.version >= 4 ? r.readU8() : 0;
                     const argCount2 = r.readU32();
                     const scriptArgs: XScriptArgDef[] = [];
                     for (let ai = 0; ai < argCount2; ai++) {
@@ -595,7 +599,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                         }
                         scriptArgs.push({ pardefId: pd, altPardefIds, name: argName, desc: argDesc });
                     }
-                    rawScripts.set(scriptName, { name: scriptName, returnTypes, args: scriptArgs });
+                    rawScripts.set(scriptName, { name: scriptName, description: scriptDesc, fromXs: (scriptFlags & 1) !== 0, returnTypes, args: scriptArgs });
                     break;
                 }
                 case 'CATEGORY':    rawCategories.push(parseOneCategory(r)); break;
