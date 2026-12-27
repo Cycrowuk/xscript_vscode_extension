@@ -350,6 +350,8 @@ function parseCompilerOutput(
 export class XScriptCompiler {
     private collection:    vscode.DiagnosticCollection;
     private outputChannel: vscode.OutputChannel;
+    /** Called with the file before every compile run (the extension drops XScript Studio's diagnostics for it) */
+    public onBeforeCompile?: (file: string) => void;
 
     constructor(context: vscode.ExtensionContext) {
         this.collection    = vscode.languages.createDiagnosticCollection('xscript-compiler');
@@ -457,6 +459,7 @@ export class XScriptCompiler {
     ): Promise<boolean> {
         const args      = buildArgs(inputFile, config);
         const outputXml = resolveOutputFile(inputFile, config);
+        this.onBeforeCompile?.(inputFile);
 
         // Clear existing diagnostics for this file before starting a new compile
         // so stale errors disappear even if the new run produces no output yet

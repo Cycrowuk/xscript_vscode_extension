@@ -2,7 +2,7 @@
   "name": "xscript-x3fl",
   "displayName": "XScript — X3 Farnham's Legacy",
   "description": "IntelliSense, syntax highlighting, and compiler integration for X3 Farnham's Legacy XScript",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "license": "MIT",
   "publisher": "x3fl",
   "engines": {
@@ -226,6 +226,11 @@
           "default": [],
           "description": "Files that Compile All skips (paths relative to the compiler working directory). The files in xscript.compiler.includes are always skipped."
         },
+        "xscript.studio.showDiagnostics": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the errors and warnings that XScript Studio found when it compiled the project (read from .vscode/xscript-diagnostics.json in the workspace folder) as squiggles and in the Problems panel."
+        },
         "xscript.compiler.defines": {
           "type": "array",
           "items": {
@@ -252,8 +257,8 @@
   "devDependencies": {
     "@types/node": "^18.0.0",
     "@types/vscode": "^1.75.0",
-    "@vscode/vsce": "^2.32.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "@vscode/vsce": "^2.0.0"
   },
   "allowScripts": {
     "@vscode/vsce-sign@2.0.9": true,

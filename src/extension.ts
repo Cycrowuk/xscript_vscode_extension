@@ -11,6 +11,7 @@ import {
     XScriptHoverProvider,
 } from './providers';
 import { XScriptDiagnosticsProvider } from './diagnostics';
+import { StudioDiagnostics } from './studioDiagnostics';
 import { DataHintIndex, DataKeyCompletionProvider, DataKeyHoverProvider } from './dataHints';
 
 // ── Globals ────────────────────────────────────────────────────────────────────
@@ -190,6 +191,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     // Compiler instance
     compiler = new XScriptCompiler(context);
+
+    // Errors and warnings from XScript Studio's compile (.vscode/xscript-diagnostics.json)
+    const studioDiagnostics = new StudioDiagnostics(context);
+    compiler.onBeforeCompile = (file: string) => studioDiagnostics.clearFile(file);
 
     // Task provider — makes XScript tasks appear in Terminal → Run Task
     const root = workspaceRoot();

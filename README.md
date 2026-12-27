@@ -4,6 +4,15 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 
 ---
 
+## What's New in v2.3.0
+
+Companion release for XScript Studio:
+
+- **Script descriptions** — the `#DESCRIPTION` of each script (data format SCRIPTS v3/v4, including whether it came from an `.xs` file) is read from the data file and shown in the script-name completions and the signature help of `call()`-style commands
+- **Studio diagnostics** — when you compile a project in XScript Studio, its errors and warnings appear in VS Code as squiggles and in the Problems panel, exactly like a compile from VS Code. Studio writes them to `.vscode/xscript-diagnostics.json` in the project folder; the extension watches that file. A file's Studio diagnostics are cleared when you edit it (they would point at the old lines) or compile it from VS Code. Turn it off with `xscript.studio.showDiagnostics`. Studio also writes `xscript.dataPath`, `xscript.compiler.dataFile`, `outputDir`, `defines` and `includes` to the workspace settings when it opens the project in VS Code
+
+---
+
 ## What's New in v2.2.0
 
 Companion release for XScript Compiler v1.2.0:

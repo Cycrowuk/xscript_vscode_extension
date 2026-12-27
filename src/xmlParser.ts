@@ -74,9 +74,9 @@ export interface XScriptArgDef {
 }
 
 export interface XScriptDef {
-    fromXs?: boolean;         // true when defined from an .xs source file (data file v4+)
-    description?: string;     // from #DESCRIPTION / the xml description field (data file v3+)
     name:        string;
+    description: string;   // #DESCRIPTION of the script (data format SCRIPTS v3+), empty when none
+    fromXs:      boolean;  // defined by an .xs source file (SCRIPTS v4+)
     returnTypes: number[];  // DataTypes enum values; empty/[0] = unknown
     args:        XScriptArgDef[];
 }

@@ -386,13 +386,15 @@ export class XScriptCompletionProvider implements vscode.CompletionItemProvider 
         const items: vscode.CompletionItem[] = [];
         for (const [name, def] of this.db.scripts) {
             const item = new vscode.CompletionItem(name, vscode.CompletionItemKind.Module);
-            item.detail = `Script: ${name}`;
+            item.detail = def.description ? `Script: ${def.description}` : `Script: ${name}`;
+            const doc = new vscode.MarkdownString(`**${name}**`);
+            if (def.description) { doc.appendMarkdown(`\n\n${def.description}`); }
             if (def.args.length > 0) {
                 const params = def.args.map((a, i) => a.name || `arg${i + 1}`).join(', ');
-                item.documentation = new vscode.MarkdownString(
-                    `**${name}**\n\nParameters: \`${params}\``
-                );
+                doc.appendMarkdown(`\n\nParameters: \`${params}\``);
             }
+            if (def.fromXs) { doc.appendMarkdown(`\n\n_Defined by an .xs script_`); }
+            item.documentation = doc;
             item.sortText = '0' + name; // float above other completions
             items.push(item);
         }
@@ -610,7 +612,7 @@ export class XScriptSignatureHelpProvider implements vscode.SignatureHelpProvide
                         const sigLabel = `${fn.name}("${scriptDef.name}", ${scriptParams.join(', ')})${retNote}`;
                         const sig = new vscode.SignatureInformation(
                             sigLabel,
-                            new vscode.MarkdownString(`Script: **${scriptDef.name}**`)
+                            new vscode.MarkdownString(`Script: **${scriptDef.name}**` + (scriptDef.description ? `\n\n${scriptDef.description}` : ''))
                         );
                         // First param = script name slot, then script's own params
                         sig.parameters = [
