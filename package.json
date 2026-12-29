@@ -2,7 +2,7 @@
   "name": "xscript-x3fl",
   "displayName": "XScript — X3 Farnham's Legacy",
   "description": "IntelliSense, syntax highlighting, and compiler integration for X3 Farnham's Legacy XScript",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "license": "MIT",
   "publisher": "x3fl",
   "engines": {
@@ -230,6 +230,38 @@
           "type": "boolean",
           "default": true,
           "description": "Show the errors and warnings that XScript Studio found when it compiled the project (read from .vscode/xscript-diagnostics.json in the workspace folder) as squiggles and in the Problems panel."
+        },
+        "xscript.compiler.includeDirs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Folders where #include \"file.xs\" is also looked up (--includedir <folder>), after the including file's own folder. ${workspaceFolder} can be used."
+        },
+        "xscript.compiler.errorWarnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Warnings that stop the compile (--error:<warning>): the number of the warning (the # in 'Compile Warning [#9]'), its name (e.g. UnusedVariable, UnknownWare) or \"all\". An ignored warning (xscript.compiler.ignoreWarnings) is never an error."
+        },
+        "xscript.compiler.ignoreWarnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Warnings that are not reported in the whole compile (--ignoreWarning:<warning>), like #pragma warning disable: the number of the warning, its name (e.g. UnusedVariable) or \"all\"."
+        },
+        "xscript.compiler.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Any other command line arguments for the compiler, one per entry, added after the others as they are (e.g. [\"--define:X\"]). ${workspaceFolder} can be used."
         },
         "xscript.compiler.defines": {
           "type": "array",

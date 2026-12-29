@@ -92,6 +92,26 @@ Array of symbols to pre-define at compile time — equivalent to passing `--defi
 
 You can also add symbols interactively: Command Palette (`Ctrl+Shift+P`) → **XScript: Add Compile-time Define**.
 
+#### `xscript.compiler.errorWarnings` and `xscript.compiler.ignoreWarnings`
+Choose what the compiler does with its warnings. A warning in `errorWarnings` stops the compile (`--error:<warning>`), a warning in `ignoreWarnings` is never reported (`--ignoreWarning:<warning>`, like `#pragma warning disable` for the whole compile). Give the number of the warning (the `#` in `Compile Warning [#9]`), its name, or `all`. An ignored warning is never an error.
+
+```json
+"xscript.compiler.errorWarnings": ["UnknownWare", "UnusedVariable"],
+"xscript.compiler.ignoreWarnings": ["InvalidExpressionOperator"]
+```
+
+The warnings: 0 InvalidDataType, 1 InvalidReturnType, 2 InvalidObjectDataType, 3 InvalidArrayValue, 4 InvalidConstantGroup, 5 NullVariable, 6 InvalidExpressionOperator, 7 RecursiveFunctionCall, 8 UnknownScript, 9 UnusedVariable, 10 DuplicateCase, 11 TextConflict, 12 TextNotConstant, 13 DataHintConflict, 14 UnknownWare.
+
+#### `xscript.compiler.includeDirs`
+Folders where `#include "file.xs"` is also looked up — equivalent to `--includedir <folder>` (after the including file's own folder):
+
+```json
+"xscript.compiler.includeDirs": ["${workspaceFolder}/lib"]
+```
+
+#### `xscript.compiler.extraArgs`
+Any other compiler argument, one per entry, added after the others as it is, for flags the extension has no setting for yet: `["--define:X"]`.
+
 #### `xscript.compiler.includes`
 Library files that are included in every compiled script — equivalent to `--include <file>` on the command line, or to an `#include "file"` line at the top of each script. Use it for shared files such as a `#datahint` library:
 
@@ -173,6 +193,10 @@ All settings are under **File → Preferences → Settings** (search `xscript`).
 | `xscript.compiler.compileOnSave` | `false` | Compile automatically on save |
 | `xscript.compiler.defines` | `[]` | Symbols to pre-define at compile time (e.g. `["DEBUG"]`) |
 | `xscript.compiler.includes` | `[]` | Library files included in every script (`--include`) |
+| `xscript.compiler.includeDirs` | `[]` | Folders where `#include "file"` is also looked up (`--includedir`) |
+| `xscript.compiler.errorWarnings` | `[]` | Warnings that stop the compile (`--error:<warning>`: number, name or `all`) |
+| `xscript.compiler.ignoreWarnings` | `[]` | Warnings that are not reported (`--ignoreWarning:<warning>`) |
+| `xscript.compiler.extraArgs` | `[]` | Any other compiler arguments, added as they are |
 | `xscript.compiler.textFile` | *(blank)* | Game text file updated with `T()` / `#text` texts (`--text`) |
 | `xscript.compiler.multiType` | *(blank)* | `value` or `first` (`--multitype`) |
 | `xscript.compiler.excludeFromCompileAll` | `[]` | Files *Compile All* skips |

@@ -36,6 +36,14 @@ export interface CompilerConfig {
     includes:     string[];
     /** Game text file (.xml / .pck) updated with the default texts of T() and #text (--text <file>); empty = omit */
     textFile:     string;
+    /** Folders where #include "file" is also looked up (--includedir <folder>), after the including file's own folder */
+    includeDirs:  string[];
+    /** Warnings that stop the compile (--error:<warning>): a number, a name (UnusedVariable) or "all" */
+    errorWarnings: string[];
+    /** Warnings that are not reported (--ignoreWarning:<warning>), like #pragma warning disable for the whole compile */
+    ignoreWarnings: string[];
+    /** Any other command line arguments for the compiler, added as they are */
+    extraArgs:    string[];
     /** How a "NUMBER|STRING $x" argument is written: '' = compiler default, or 'first' / 'value' (--multitype) */
     multiType:    string;
     /** Files never compiled by "Compile All" (the included libraries are always skipped) */
@@ -137,6 +145,10 @@ export function loadCompilerConfig(workspaceRoot: string): CompilerConfig {
         includes:     (cfg.get<string[]>('includes')     ?? []).map(f => expandVars(f.trim(), workspaceRoot)).filter(Boolean),
         textFile:     expandVars((cfg.get<string>('textFile') ?? '').trim(), workspaceRoot),
         multiType:    cfg.get<string>('multiType')       ?? '',
+        includeDirs:  (cfg.get<string[]>('includeDirs')  ?? []).map(f => expandVars(f.trim(), workspaceRoot)).filter(Boolean),
+        errorWarnings:  (cfg.get<string[]>('errorWarnings')  ?? []).map(w => w.trim()).filter(Boolean),
+        ignoreWarnings: (cfg.get<string[]>('ignoreWarnings') ?? []).map(w => w.trim()).filter(Boolean),
+        extraArgs:    (cfg.get<string[]>('extraArgs')    ?? []).map(a => expandVars(a, workspaceRoot)).filter(a => a.trim() !== ''),
         excludeFromCompileAll: (cfg.get<string[]>('excludeFromCompileAll') ?? []).map(f => expandVars(f.trim(), workspaceRoot)).filter(Boolean),
     };
 }
@@ -172,6 +184,19 @@ function buildArgs(inputFile: string, config: CompilerConfig): string[] {
         args.push('--include', inc);
     }
 
+    // --includedir <folder>  — folders searched for #include "file"
+    for (const dir of config.includeDirs) {
+        args.push('--includedir', dir);
+    }
+
+    // --error:<warning>  — the warning stops the compile;  --ignoreWarning:<warning>  — the warning is not reported
+    for (const w of config.errorWarnings) {
+        args.push(`--error:${w}`);
+    }
+    for (const w of config.ignoreWarnings) {
+        args.push(`--ignoreWarning:${w}`);
+    }
+
     // --text <file>  — export the default texts of T() / #text into the game text file
     if (config.textFile) {
         args.push('--text', config.textFile);
@@ -180,6 +205,11 @@ function buildArgs(inputFile: string, config: CompilerConfig): string[] {
     // --multitype first|value
     if (config.multiType === 'first' || config.multiType === 'value') {
         args.push('--multitype', config.multiType);
+    }
+
+    // any other flag, as it is
+    for (const a of config.extraArgs) {
+        args.push(a);
     }
 
     return args;
@@ -226,7 +256,8 @@ interface ParsedError {
 //
 // The location block is right-padded with spaces to setw(12) so there may be
 // leading spaces before the '['.  We allow for that with \s*.
-const XSCRIPT_PATTERN = /^Compile\s+(Error|Warning)\s+\[#(\d+)\]:\s*\[([^\]]*):(\d+):(\d+)\]\s*-\s*(.+)$/;
+// A warning that --error made an error reads "Compile Error (warning as error) [#N]: ...".
+const XSCRIPT_PATTERN = /^Compile\s+(Error|Warning)(?:\s+\([^)]*\))?\s+\[#(\d+)\]:\s*\[([^\]]*):(\d+):(\d+)\]\s*-\s*(.+)$/;
 
 // Fallback patterns for any other format (kept for robustness)
 const FALLBACK_PATTERNS: RegExp[] = [
@@ -482,6 +513,9 @@ export class XScriptCompiler {
             `Data:      ${config.dataFile || '(none — --load_data omitted)'}`,
             `Defines:   ${definesSummary}`,
             `Includes:  ${config.includes.length > 0 ? config.includes.join(', ') : '(none)'}`,
+            `Inc. dirs: ${config.includeDirs.length > 0 ? config.includeDirs.join(', ') : '(none)'}`,
+            `Errors:    ${config.errorWarnings.length > 0 ? config.errorWarnings.map(w => `--error:${w}`).join(' ') : '(no warning is made an error)'}`,
+            `Ignored:   ${config.ignoreWarnings.length > 0 ? config.ignoreWarnings.map(w => `--ignoreWarning:${w}`).join(' ') : '(none)'}`,
             `Text file: ${config.textFile || '(none — texts are not exported)'}`,
             `Command:   ${config.exePath} ${args.join(' ')}`,
             `Output:    ${outputXml}`,

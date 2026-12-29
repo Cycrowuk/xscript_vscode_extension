@@ -9,7 +9,7 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 Companion release for XScript Studio:
 
 - **Script descriptions** — the `#DESCRIPTION` of each script (data format SCRIPTS v3/v4, including whether it came from an `.xs` file) is read from the data file and shown in the script-name completions and the signature help of `call()`-style commands
-- **Studio diagnostics** — when you compile a project in XScript Studio, its errors and warnings appear in VS Code as squiggles and in the Problems panel, exactly like a compile from VS Code. Studio writes them to `.vscode/xscript-diagnostics.json` in the project folder; the extension watches that file. A file's Studio diagnostics are cleared when you edit it (they would point at the old lines) or compile it from VS Code. Turn it off with `xscript.studio.showDiagnostics`. Studio also writes `xscript.dataPath`, `xscript.compiler.dataFile`, `outputDir`, `defines` and `includes` to the workspace settings when it opens the project in VS Code
+- **Studio diagnostics** — when you compile a project in XScript Studio, its errors and warnings appear in VS Code as squiggles and in the Problems panel, exactly like a compile from VS Code. Studio writes them to `.vscode/xscript-diagnostics.json` in the project folder; the extension watches that file. A file's Studio diagnostics are cleared when you edit it (they would point at the old lines) or compile it from VS Code. Turn it off with `xscript.studio.showDiagnostics`. Studio also writes `xscript.dataPath`, `xscript.compiler.dataFile`, `outputDir`, `defines`, `includes`, `includeDirs`, `errorWarnings` and `ignoreWarnings` to the workspace settings when it opens the project in VS Code
 
 ---
 
@@ -86,6 +86,7 @@ Custom entries set their namespace in the data file: `namespace="..."` on the `<
 ## What's New in v1.2.0
 
 - **Preprocessor syntax highlighting** — `#ifdef`, `#ifndef`, `#elseif`, `#else`, `#endif`, `#define`, `#undef`, `#include`, `#DESCRIPTION`, `#VERSION`, `#COMMAND` all highlighted correctly
+- **Compile flags** — `xscript.compiler.errorWarnings` (`--error:<warning>`: the warning stops the compile) and `xscript.compiler.ignoreWarnings` (`--ignoreWarning:<warning>`: it is not reported) take a warning's number, its name (e.g. `UnusedVariable`) or `all`; `xscript.compiler.includeDirs` is `--includedir`, and `xscript.compiler.extraArgs` adds any other argument as it is. A warning that is made an error shows as an error in the Problems panel
 - **Compile-time defines** — Set `xscript.compiler.defines` to pre-define symbols for `#ifdef` use (e.g. `["DEBUG", "PLATFORM_PC"]`)
 - **#include support** — Include files are resolved relative to the current file
 
