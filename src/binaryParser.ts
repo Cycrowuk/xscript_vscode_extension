@@ -66,8 +66,8 @@ class BufReader {
     }
 }
 
-/** Data file format this extension reads — DATAVERSION in the compiler (4 adds command categories) */
-export const DATA_FORMAT_VERSION = 4;
+/** Data file format this extension reads — DATAVERSION in the compiler (4 adds command categories, 5 adds the MESSAGE section: localised compiler texts) */
+export const DATA_FORMAT_VERSION = 5;
 
 // ── Section header (DataFileHeaderRaw) ───────────────────────────────────────
 // short version(2) + short count(2) + char[14] = 18 bytes
@@ -288,16 +288,26 @@ function parseOneFunction(r: BufReader): RawFunction {
     const returnValueTypeIds: number[] = [];
     for (let i = 0; i < returnCount; i++) { returnValueTypeIds.push(r.readU32()); }
 
+    // flags bit 2: the "truetypes" list follows the return values — count(u32) + count × u32
+    if ((flags & 4) !== 0) {
+        const n = r.readU32();
+        for (let i = 0; i < n; i++) { r.readU32(); }
+    }
+
     // FunctionArgFileData = 12 bytes (u32 + 3×u16 = 10, padded by MSVC to 12 for u32 alignment)
     const fnArgs: RawArgument[] = [];
     for (let i = 0; i < argCount; i++) {
         const pardefId  = r.readU32();
         const aDescSize = r.readU16();
         const groupSize = r.readU16();
-        const flags     = r.readU16();  // bit 0 = scriptCheck
+        const flags     = r.readU16();  // bit 0 = scriptCheck, bit 1 = extra pardefs follow the group name
         r.skip(2);                       // ← MSVC trailing pad (struct size rounded to 4-byte alignment)
         const argDesc   = r.readStr(aDescSize);
         const constGroup = groupSize > 0 ? r.readStr(groupSize) : '';
+        if ((flags & 2) !== 0) {         // bit 1: extra accepted pardefs (Integer|String $x) — count(u16) + count × u32
+            const altCount = r.readU16();
+            for (let k = 0; k < altCount; k++) { r.readU32(); }
+        }
         fnArgs.push({ pardefId, desc: argDesc, constGroup, scriptCheck: (flags & 1) !== 0 });
     }
 
@@ -459,7 +469,7 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
     if (!root || root.name !== 'XSCRIPTDATA') {
         throw new Error(`Not a valid XSCRIPTDATA file (header: '${root?.name ?? '?'}')`);
     }
-    if (root.version !== DATA_FORMAT_VERSION) {
+    if (root.version !== DATA_FORMAT_VERSION && root.version !== 4) {   // 4 is still read: it has no MESSAGE section
         throw new Error(
             `Unsupported data file format version ${root.version} (this extension reads version ${DATA_FORMAT_VERSION}). ` +
             `Rebuild the .dat with the current XScriptCompiler (--builddata).`
@@ -535,6 +545,12 @@ export function parseBinaryDatabase(filePath: string): XDatabase {
                     const aliSize = r.readU16();
                     const aliName = r.readWStr(aliSize);
                     rawNsFuncs.push({ funcId, nsName, aliName });
+                    break;
+                }
+                case 'MESSAGE': {
+                    // idSize(u32) + id + textSize(u32) + text, both UTF-8, no terminator — compiler texts, not needed here
+                    const idSize = r.readU32();   r.skip(idSize);
+                    const textSize = r.readU32(); r.skip(textSize);
                     break;
                 }
                 case 'MACRO': {

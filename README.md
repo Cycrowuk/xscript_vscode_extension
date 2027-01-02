@@ -4,6 +4,10 @@ Full IntelliSense, syntax highlighting, and diagnostics for XScript — the scri
 
 ---
 
+## What's New in v2.4.1
+
+- Reads the newest .dat files: functions with a list of true types and arguments that accept several types (the "offset is out of range" error), and the localised compiler texts (data format 5).
+
 ## What's New in v2.3.0
 
 Companion release for XScript Studio:
